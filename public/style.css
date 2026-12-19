@@ -1910,6 +1910,37 @@ button svg {
   flex-shrink: 0;
 }
 
+/* Dark Mode: All button text & icons must be crisp White (#FFFFFF) */
+:root:not([data-theme="light"]) button,
+:root:not([data-theme="light"]) .btn-neo,
+:root:not([data-theme="light"]) .btn-neo-primary,
+:root:not([data-theme="light"]) .btn-neo-secondary,
+:root:not([data-theme="light"]) .btn-glow,
+:root:not([data-theme="light"]) .filter-pill,
+:root:not([data-theme="light"]) .sidebar-action-row,
+:root:not([data-theme="light"]) .btn-preset-chip {
+  color: #FFFFFF !important;
+}
+
+:root:not([data-theme="light"]) button *,
+:root:not([data-theme="light"]) .btn-neo *,
+:root:not([data-theme="light"]) .filter-pill *,
+:root:not([data-theme="light"]) .sidebar-action-row * {
+  color: #FFFFFF !important;
+}
+
+:root:not([data-theme="light"]) button svg,
+:root:not([data-theme="light"]) .btn-neo svg,
+:root:not([data-theme="light"]) .filter-pill svg,
+:root:not([data-theme="light"]) .sidebar-action-row svg {
+  stroke: #FFFFFF !important;
+}
+
+:root:not([data-theme="light"]) button svg[fill="currentColor"],
+:root:not([data-theme="light"]) .btn-neo svg[fill="currentColor"] {
+  fill: #FFFFFF !important;
+}
+
 .btn-neo-primary {
   background: var(--primary-gradient) !important;
   color: #FFFFFF !important;
