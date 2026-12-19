@@ -453,7 +453,7 @@ function renderDashboardBookingsTable() {
         <td onclick="event.stopPropagation()">
           <div class="row-action-wrapper" style="display:flex; align-items:center; gap:8px;">
             <button type="button" class="btn-neo btn-neo-primary btn-neo-sm" onclick="openBookingDetails(${b.id})" title="Open Digital Job Card & Bill" style="padding: 6px 12px; font-weight: 800; font-size: 11px; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
               <span>Job Card</span>
             </button>
             <button type="button" class="btn-row-dots" title="More Actions" onclick="event.stopPropagation(); toggleRowActionMenu(event, 'dash-${b.id}')">
@@ -800,7 +800,7 @@ function renderBookingsTable(bookings) {
         <td onclick="event.stopPropagation()">
           <div class="row-action-wrapper" style="display:flex; align-items:center; gap:8px;">
             <button type="button" class="btn-neo btn-neo-primary btn-neo-sm" onclick="openBookingDetails(${b.id})" title="Open Digital Job Card & Bill" style="padding: 6px 12px; font-weight: 800; font-size: 11px; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
               <span>Job Card</span>
             </button>
             <button type="button" class="btn-row-dots" id="dotBtn-${b.id}" title="More Actions" onclick="event.stopPropagation(); toggleRowActionMenu(event, ${b.id})">
