@@ -793,38 +793,114 @@
       <div class="header-strip">
         <div>
           <h1 class="page-headline">Store Inventory & Auto Components</h1>
-          <p class="page-subhead">Track parts inventory, SKU shelves, minimum safety thresholds, and unit profitability.</p>
+          <p class="page-subhead">Track parts inventory, manage categories & companies/vendors, safety thresholds, and unit profitability.</p>
         </div>
-        <button class="btn-neo btn-neo-primary" onclick="openAddPartModal()">+ Add New Component</button>
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+          <button class="btn-neo btn-neo-secondary" onclick="openAddCategoryModal('inventory')">+ Add Category</button>
+          <button class="btn-neo btn-neo-primary" onclick="openAddPartModal()">+ Add New Component</button>
+        </div>
       </div>
 
-      <div class="neo-table-card">
-        <div class="neo-table-header">
-          <div style="display: flex; gap: 8px;">
-            <button class="btn-neo btn-neo-secondary btn-neo-sm" onclick="filterLowStock()">Show Low Stock Only</button>
-            <input type="text" id="invSearchInput" class="input-field" style="width: 200px; padding: 4px 10px;" placeholder="Filter SKU, part..." oninput="loadInventory()">
+      <!-- Sub-Tabs for Inventory: Components, Categories, Companies -->
+      <div style="display: flex; gap: 10px; margin-bottom: 18px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 10px; flex-wrap: wrap;">
+        <button id="btnInvSubTab_stock" class="filter-pill active" onclick="switchInventorySubTab('stock')" style="font-size: 13px; font-weight: 700; padding: 7px 16px;">
+          📦 Components & Stock
+        </button>
+        <button id="btnInvSubTab_categories" class="filter-pill" onclick="switchInventorySubTab('categories')" style="font-size: 13px; font-weight: 700; padding: 7px 16px;">
+          🏷️ Categories
+        </button>
+        <button id="btnInvSubTab_companies" class="filter-pill" onclick="switchInventorySubTab('companies')" style="font-size: 13px; font-weight: 700; padding: 7px 16px;">
+          🏢 Companies / Vendors
+        </button>
+      </div>
+
+      <!-- SUB-TAB 1: COMPONENTS & STOCK -->
+      <div id="invSubTab_stock">
+        <div class="neo-table-card">
+          <div class="neo-table-header">
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+              <button class="btn-neo btn-neo-secondary btn-neo-sm" onclick="filterLowStock()">Show Low Stock Only</button>
+              <select id="invCategoryFilter" class="input-field" style="width: 175px; padding: 4px 10px;" onchange="loadInventory()">
+                <option value="All">All Categories</option>
+              </select>
+              <input type="text" id="invSearchInput" class="input-field" style="width: 200px; padding: 4px 10px;" placeholder="Filter SKU, part..." oninput="loadInventory()">
+            </div>
+          </div>
+          <div style="overflow-x: auto;">
+            <table class="neo-table">
+              <thead>
+                <tr>
+                  <th>SKU</th>
+                  <th>Component Name</th>
+                  <th>Category</th>
+                  <th>In-Stock</th>
+                  <th>Safety Min</th>
+                  <th>Cost ($)</th>
+                  <th>Selling ($)</th>
+                  <th>Rack Location</th>
+                  <th>Vendor / Company</th>
+                  <th>Quick Stock</th>
+                </tr>
+              </thead>
+              <tbody id="inventoryTableBody">
+                <tr><td colspan="10" style="text-align: center; padding: 20px; color: var(--text-dim);">Loading inventory...</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
-        <div style="overflow-x: auto;">
-          <table class="neo-table">
-            <thead>
-              <tr>
-                <th>SKU</th>
-                <th>Component Name</th>
-                <th>Category</th>
-                <th>In-Stock</th>
-                <th>Safety Min</th>
-                <th>Cost ($)</th>
-                <th>Selling ($)</th>
-                <th>Rack Location</th>
-                <th>Vendor</th>
-                <th>Quick Stock</th>
-              </tr>
-            </thead>
-            <tbody id="inventoryTableBody">
-              <tr><td colspan="10" style="text-align: center; padding: 20px; color: var(--text-dim);">Loading inventory...</td></tr>
-            </tbody>
-          </table>
+      </div>
+
+      <!-- SUB-TAB 2: INVENTORY CATEGORIES MANAGER -->
+      <div id="invSubTab_categories" style="display: none;">
+        <div class="neo-table-card">
+          <div class="neo-table-header">
+            <span style="font-size: 13px; font-weight: 700;">Component Categories</span>
+            <button class="btn-neo btn-neo-primary btn-neo-sm" onclick="openAddCategoryModal('inventory')">+ Add Category</button>
+          </div>
+          <div style="overflow-x: auto;">
+            <table class="neo-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Category Name</th>
+                  <th>Description</th>
+                  <th>Components Count</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="invCategoriesTableBody">
+                <tr><td colspan="5" style="text-align: center; padding: 20px; color: var(--text-dim);">Loading categories...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUB-TAB 3: COMPANIES / VENDORS MANAGER -->
+      <div id="invSubTab_companies" style="display: none;">
+        <div class="neo-table-card">
+          <div class="neo-table-header">
+            <span style="font-size: 13px; font-weight: 700;">Registered Companies & Part Suppliers</span>
+            <button class="btn-neo btn-neo-primary btn-neo-sm" onclick="openAddVendorModal()">+ Add Company / Vendor</button>
+          </div>
+          <div style="overflow-x: auto;">
+            <table class="neo-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Company / Distributor</th>
+                  <th>Contact Person</th>
+                  <th>Phone & Email</th>
+                  <th>Category</th>
+                  <th>GSTIN</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="invCompaniesTableBody">
+                <tr><td colspan="7" style="text-align: center; padding: 20px; color: var(--text-dim);">Loading companies...</td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </section>
@@ -840,7 +916,10 @@
           <h1 class="page-headline">Financials & Workshop Expenses</h1>
           <p class="page-subhead">Monitor operating outflows, equipment purchases, commercial utilities, and staff payroll.</p>
         </div>
-        <button class="btn-neo btn-neo-primary" onclick="openAddExpenseModal()">+ Record Outflow</button>
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+          <button class="btn-neo btn-neo-secondary" onclick="openAddCategoryModal('expenses')">+ Add Outflow Category</button>
+          <button class="btn-neo btn-neo-primary" onclick="openAddExpenseModal()">+ Record Outflow</button>
+        </div>
       </div>
 
       <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 16px;">
@@ -937,7 +1016,10 @@
           <h1 class="page-headline">Vendors & Component Distributors</h1>
           <p class="page-subhead">Maintain OEM supplier records, GST numbers, contact reps, and outstanding account balances.</p>
         </div>
-        <button class="btn-neo btn-neo-primary" onclick="openAddVendorModal()">+ Register Supplier</button>
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+          <button class="btn-neo btn-neo-secondary" onclick="openAddCategoryModal('vendors')">+ Add Vendor Category</button>
+          <button class="btn-neo btn-neo-primary" onclick="openAddVendorModal()">+ Register Supplier</button>
+        </div>
       </div>
 
       <div class="neo-table-card">
@@ -2001,9 +2083,17 @@
               <input type="number" id="partPrice" class="input-field" placeholder="65" required>
             </div>
           </div>
-          <div class="input-container" style="margin-bottom: 12px;">
-            <label class="input-label">Shelf / Rack Location</label>
-            <input type="text" id="partLocation" class="input-field" placeholder="Rack B-1">
+          <div class="grid-2col" style="margin-bottom: 12px;">
+            <div class="input-container">
+              <label class="input-label">Shelf / Rack Location</label>
+              <input type="text" id="partLocation" class="input-field" placeholder="Rack B-1">
+            </div>
+            <div class="input-container">
+              <label class="input-label">Company / Vendor (Optional)</label>
+              <select id="partVendor" class="input-field">
+                <option value="">-- Direct / No Vendor --</option>
+              </select>
+            </div>
           </div>
           <div class="modal-foot" style="padding: 0; background: none; border: none;">
             <button type="button" class="btn-neo btn-neo-secondary" onclick="closeModal('addPartModal')">Cancel</button>
@@ -2039,14 +2129,18 @@
           <div class="grid-2col" style="margin-bottom: 10px;">
             <div class="input-container">
               <label class="input-label">Expense Category *</label>
-              <select id="expCategory" class="input-field" required>
+              <select id="expCategory" class="input-field" onchange="toggleCustomSelectField('expCategory', 'expCustomCategoryWrap')" required>
                 <option value="Rent">Workshop Rent</option>
                 <option value="Electricity">Commercial Utilities</option>
                 <option value="Parts Purchase">Parts Purchase</option>
                 <option value="Tools">Tools & Equipment</option>
                 <option value="Salaries">Staff Payroll</option>
                 <option value="Miscellaneous">Miscellaneous</option>
+                <option value="__custom__">+ Create New Category...</option>
               </select>
+              <div id="expCustomCategoryWrap" style="display: none; margin-top: 6px;">
+                <input type="text" id="expCustomCategoryInput" class="input-field" placeholder="Enter new outflow category...">
+              </div>
             </div>
             <div class="input-container">
               <label class="input-label">Outflow Amount ($) *</label>
@@ -2188,7 +2282,16 @@
             </div>
             <div class="input-container">
               <label class="input-label">Category</label>
-              <input type="text" id="vendorCategory" class="input-field" placeholder="Clutch & Brake Components">
+              <select id="vendorCategory" class="input-field" onchange="toggleCustomSelectField('vendorCategory', 'vendorCustomCategoryWrap')">
+                <option value="General Parts">General Parts</option>
+                <option value="Fluids & Lubricants">Fluids & Lubricants</option>
+                <option value="Clutch & Brake Components">Clutch & Brake Components</option>
+                <option value="Electrical & Battery">Electrical & Battery</option>
+                <option value="__custom__">+ Create New Category...</option>
+              </select>
+              <div id="vendorCustomCategoryWrap" style="display: none; margin-top: 6px;">
+                <input type="text" id="vendorCustomCategoryInput" class="input-field" placeholder="Enter new vendor category...">
+              </div>
             </div>
           </div>
           <div class="grid-2col">
@@ -2241,7 +2344,16 @@
             </div>
             <div class="input-container">
               <label class="input-label">Category</label>
-              <input type="text" id="editVendorCategory" class="input-field">
+              <select id="editVendorCategory" class="input-field" onchange="toggleCustomSelectField('editVendorCategory', 'editVendorCustomCategoryWrap')">
+                <option value="General Parts">General Parts</option>
+                <option value="Fluids & Lubricants">Fluids & Lubricants</option>
+                <option value="Clutch & Brake Components">Clutch & Brake Components</option>
+                <option value="Electrical & Battery">Electrical & Battery</option>
+                <option value="__custom__">+ Create New Category...</option>
+              </select>
+              <div id="editVendorCustomCategoryWrap" style="display: none; margin-top: 6px;">
+                <input type="text" id="editVendorCustomCategoryInput" class="input-field" placeholder="Enter new vendor category...">
+              </div>
             </div>
           </div>
           <div class="grid-2col">
@@ -2313,6 +2425,41 @@
         <button class="btn-neo btn-neo-primary" style="flex: 1;" onclick="closeModal('bookingConfirmedModal'); switchTab('admin-bookings');">
           View in Operations →
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT CATEGORY POPUP -->
+  <div id="categoryModal" class="modal-overlay">
+    <div class="modal-box" style="max-width: 440px;">
+      <div class="modal-head">
+        <span style="font-size: 14px; font-weight: 700;" id="categoryModalTitle">🏷️ Add New Category</span>
+        <button onclick="closeModal('categoryModal')" style="border:none;background:none;color:var(--text-dim);cursor:pointer;font-size:18px;">&times;</button>
+      </div>
+      <div class="modal-content" style="padding: 18px;">
+        <form id="categoryForm" onsubmit="submitCategoryForm(event)">
+          <input type="hidden" id="catEditId">
+          <div class="input-container" style="margin-bottom: 12px;">
+            <label class="input-label">Module / Section *</label>
+            <select id="catModuleType" class="input-field" required>
+              <option value="inventory">📦 Store Inventory & Components</option>
+              <option value="expenses">💸 Financials & Outflow</option>
+              <option value="vendors">🏢 Vendors & Suppliers</option>
+            </select>
+          </div>
+          <div class="input-container" style="margin-bottom: 12px;">
+            <label class="input-label">Category Name *</label>
+            <input type="text" id="catNameInput" class="input-field" placeholder="e.g. Clutch Plates, Engine Sensors, Workshop Rent" required>
+          </div>
+          <div class="input-container" style="margin-bottom: 16px;">
+            <label class="input-label">Description (Optional)</label>
+            <textarea id="catDescInput" class="input-field" rows="2" placeholder="Brief note on what items belong in this category..."></textarea>
+          </div>
+          <div class="modal-foot" style="padding: 0; background: none; border: none; display: flex; justify-content: flex-end; gap: 8px;">
+            <button type="button" class="btn-neo btn-neo-secondary" onclick="closeModal('categoryModal')">Cancel</button>
+            <button type="submit" class="btn-neo btn-neo-primary" id="saveCategoryBtn">Save Category</button>
+          </div>
+        </form>
       </div>
     </div>
   </div>

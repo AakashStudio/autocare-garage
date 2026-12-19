@@ -1786,18 +1786,27 @@ function printJobCard() {
 // ========================================================
 async function loadInventory(lowStockOnly = false) {
   const tbody = document.getElementById('inventoryTableBody');
-  const search = document.getElementById('invSearchInput').value;
+  const search = document.getElementById('invSearchInput')?.value || '';
+  const catFilter = document.getElementById('invCategoryFilter')?.value || 'All';
+
+  // Ensure categories and vendors/companies are synced
+  loadCategories();
+  loadVendors();
 
   try {
-    const url = `${API_BASE}/inventory?garage_id=${getActiveGarageId()}&search=${encodeURIComponent(search)}${lowStockOnly ? '&low_stock=true' : ''}`;
+    let url = `${API_BASE}/inventory?garage_id=${getActiveGarageId()}&search=${encodeURIComponent(search)}${lowStockOnly ? '&low_stock=true' : ''}`;
+    if (catFilter && catFilter !== 'All') {
+      url += `&category=${encodeURIComponent(catFilter)}`;
+    }
     const res = await fetch(url);
     const data = await res.json();
     if (data.success) {
       allInventory = data.data;
       renderInventoryTable(allInventory);
+      renderInventoryCategoriesTable();
     }
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="10" style="color:#f87171; text-align:center;">Failed to load inventory.</td></tr>`;
+    if (tbody) tbody.innerHTML = `<tr><td colspan="10" style="color:#f87171; text-align:center;">Failed to load inventory.</td></tr>`;
   }
 }
 
@@ -1855,23 +1864,42 @@ async function adjustStock(id, changeQty) {
   }
 }
 
-function openAddPartModal() {
+async function openAddPartModal() {
+  await loadCategories();
+  await loadVendors();
+  const vendorSel = document.getElementById('partVendor');
+  if (vendorSel) {
+    vendorSel.innerHTML = '<option value="">-- Direct / No Vendor --</option>';
+    (allVendors || []).forEach(v => {
+      vendorSel.innerHTML += `<option value="${v.id}">${escapeHtml(v.company_name)}</option>`;
+    });
+  }
+  const wrap = document.getElementById('partCustomCategoryWrap');
+  if (wrap) wrap.style.display = 'none';
   document.getElementById('addPartModal').classList.add('open');
 }
 
 async function submitNewPart(e) {
   e.preventDefault();
+  const categoryVal = resolveSelectValue('partCategory', 'partCustomCategoryInput');
+  const vendorVal = document.getElementById('partVendor')?.value;
   const payload = {
     garage_id: getActiveGarageId(),
     sku: document.getElementById('partSku').value,
     part_name: document.getElementById('partName').value,
-    category: resolveSelectValue('partCategory', 'partCustomCategoryInput'),
+    category: categoryVal,
     stock_qty: parseInt(document.getElementById('partStock').value),
     min_threshold: parseInt(document.getElementById('partMin').value),
     unit_cost: parseFloat(document.getElementById('partCost').value),
     selling_price: parseFloat(document.getElementById('partPrice').value),
-    location: document.getElementById('partLocation').value
+    location: document.getElementById('partLocation').value,
+    vendor_id: vendorVal ? parseInt(vendorVal) : null
   };
+
+  // Persist custom category to DB if newly typed
+  if (categoryVal && !(allCategories || []).some(c => c.type === 'inventory' && c.name.toLowerCase() === categoryVal.toLowerCase())) {
+    await saveCategorySilently(categoryVal, 'inventory');
+  }
 
   try {
     const res = await fetch(`${API_BASE}/inventory`, {
@@ -1884,6 +1912,7 @@ async function submitNewPart(e) {
       closeModal('addPartModal');
       document.getElementById('addPartForm').reset();
       loadInventory();
+      showAppToast('✅ <strong>Component Saved!</strong> Added to inventory under ' + escapeHtml(categoryVal));
     } else {
       showAppToast('Error: ' + data.error, 'error');
     }
@@ -1898,6 +1927,8 @@ async function submitNewPart(e) {
 async function loadExpenses() {
   const tbody = document.getElementById('expensesTableBody');
   const cat = document.getElementById('expenseCategoryFilter').value;
+
+  loadCategories();
 
   try {
     const res = await fetch(`${API_BASE}/expenses?garage_id=${getActiveGarageId()}&category=${encodeURIComponent(cat)}`);
@@ -2020,10 +2051,15 @@ async function submitNewExpense(e) {
     vendor_name = selectedOpt ? (selectedOpt.dataset.name || selectedOpt.textContent.split(' (')[0]) : null;
   }
 
+  const expCategoryVal = resolveSelectValue('expCategory', 'expCustomCategoryInput');
+  if (expCategoryVal && !(allCategories || []).some(c => c.type === 'expenses' && c.name.toLowerCase() === expCategoryVal.toLowerCase())) {
+    await saveCategorySilently(expCategoryVal, 'expenses');
+  }
+
   const payload = {
     garage_id: getActiveGarageId(),
     title: document.getElementById('expTitle').value,
-    category: document.getElementById('expCategory').value,
+    category: expCategoryVal,
     amount: parseFloat(document.getElementById('expAmount').value),
     expense_date: document.getElementById('expDate').value,
     payment_mode: document.getElementById('expMode').value,
@@ -2137,21 +2173,25 @@ let allVendors = [];
 
 async function loadVendors() {
   const tbody = document.getElementById('vendorsTableBody');
+  loadCategories();
   try {
-    const res = await fetch(`${API_BASE}/vendors`);
+    const res = await fetch(`${API_BASE}/vendors?garage_id=${getActiveGarageId()}`);
     const data = await res.json();
     if (data.success) {
       allVendors = data.data;
       renderVendorsTable(allVendors);
     }
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="8" style="color:#f87171; text-align:center;">Failed to load vendors.</td></tr>`;
+    if (tbody) tbody.innerHTML = `<tr><td colspan="8" style="color:#f87171; text-align:center;">Failed to load vendors.</td></tr>`;
   }
 }
 
 function renderVendorsTable(vendors) {
   const tbody = document.getElementById('vendorsTableBody');
-  tbody.innerHTML = vendors.map(v => `
+  if (tbody) {
+    tbody.innerHTML = vendors.length === 0
+      ? `<tr><td colspan="8" style="text-align:center; padding: 24px; color: var(--text-dim);">No vendors registered yet.</td></tr>`
+      : vendors.map(v => `
     <tr>
       <td style="font-family:var(--font-mono); font-weight:700; color:#fbbf24;">#VND-${v.id}</td>
       <td style="font-weight:700; color:#fff;">${escapeHtml(v.company_name)}</td>
@@ -2172,6 +2212,30 @@ function renderVendorsTable(vendors) {
       </td>
     </tr>
   `).join('');
+  }
+
+  // Also sync Companies / Vendors sub-tab inside Store Inventory
+  const invCompBody = document.getElementById('invCompaniesTableBody');
+  if (invCompBody) {
+    invCompBody.innerHTML = vendors.length === 0
+      ? `<tr><td colspan="7" style="text-align:center; padding: 24px; color: var(--text-dim);">No companies or suppliers registered yet. Click "+ Add Company / Vendor" above.</td></tr>`
+      : vendors.map(v => `
+      <tr>
+        <td style="font-family:var(--font-mono); font-weight:700; color:#fbbf24;">#CMP-${v.id}</td>
+        <td style="font-weight:700; color:#fff;">${escapeHtml(v.company_name)}</td>
+        <td>${escapeHtml(v.contact_person)}</td>
+        <td>
+          <div style="font-weight:600;">${escapeHtml(v.phone)}</div>
+          <div style="font-size:11px; color:var(--text-dim); font-family:var(--font-mono);">${escapeHtml(v.email || 'No email')}</div>
+        </td>
+        <td><span class="pill pill-confirmed" style="font-size:10.5px;">${escapeHtml(v.category || 'General')}</span></td>
+        <td style="font-family:var(--font-mono); font-size:11px;">${escapeHtml(v.gst_number || '-')}</td>
+        <td>
+          <button class="btn-neo btn-neo-secondary btn-neo-sm" onclick="openEditVendorModal(${v.id})">Edit</button>
+        </td>
+      </tr>
+    `).join('');
+  }
 }
 
 function openAddVendorModal() {
@@ -2180,13 +2244,17 @@ function openAddVendorModal() {
 
 async function submitNewVendor(e) {
   e.preventDefault();
+  const vCat = resolveSelectValue('vendorCategory', 'vendorCustomCategoryInput');
+  if (vCat && !(allCategories || []).some(c => c.type === 'vendors' && c.name.toLowerCase() === vCat.toLowerCase())) {
+    await saveCategorySilently(vCat, 'vendors');
+  }
   const payload = {
     garage_id: getActiveGarageId(),
     company_name: document.getElementById('vendorCompany').value,
     contact_person: document.getElementById('vendorContact').value,
     phone: document.getElementById('vendorPhone').value,
     email: document.getElementById('vendorEmail').value,
-    category: document.getElementById('vendorCategory').value,
+    category: vCat,
     gst_number: document.getElementById('vendorGst').value,
     pending_payment: parseFloat(document.getElementById('vendorBalance').value) || 0
   };
@@ -2201,8 +2269,9 @@ async function submitNewVendor(e) {
     if (data.success) {
       closeModal('addVendorModal');
       document.getElementById('addVendorForm').reset();
-      loadVendors();
+      await loadVendors();
       loadDashboardStats();
+      showAppToast('✅ <strong>Supplier / Company Added!</strong>');
     }
   } catch (err) {
     showAppToast('Vendor creation error', 'error');
@@ -2219,7 +2288,17 @@ function openEditVendorModal(vendorId) {
   document.getElementById('editVendorContact').value = vendor.contact_person;
   document.getElementById('editVendorPhone').value = vendor.phone;
   document.getElementById('editVendorEmail').value = vendor.email || '';
-  document.getElementById('editVendorCategory').value = vendor.category || '';
+  const editCatSel = document.getElementById('editVendorCategory');
+  if (editCatSel) {
+    const catVal = vendor.category || 'General Parts';
+    if (![...editCatSel.options].some(o => o.value === catVal)) {
+      const opt = document.createElement('option');
+      opt.value = catVal;
+      opt.text = catVal;
+      editCatSel.insertBefore(opt, editCatSel.lastElementChild);
+    }
+    editCatSel.value = catVal;
+  }
   document.getElementById('editVendorGst').value = vendor.gst_number || '';
   document.getElementById('editVendorBalance').value = vendor.pending_payment || 0;
 
@@ -2230,12 +2309,16 @@ function openEditVendorModal(vendorId) {
 async function submitEditVendor(e) {
   e.preventDefault();
   const vendorId = document.getElementById('editVendorId').value;
+  const vCat = resolveSelectValue('editVendorCategory', 'editVendorCustomCategoryInput');
+  if (vCat && !(allCategories || []).some(c => c.type === 'vendors' && c.name.toLowerCase() === vCat.toLowerCase())) {
+    await saveCategorySilently(vCat, 'vendors');
+  }
   const payload = {
     company_name: document.getElementById('editVendorCompany').value,
     contact_person: document.getElementById('editVendorContact').value,
     phone: document.getElementById('editVendorPhone').value,
     email: document.getElementById('editVendorEmail').value,
-    category: document.getElementById('editVendorCategory').value,
+    category: vCat,
     gst_number: document.getElementById('editVendorGst').value,
     pending_payment: parseFloat(document.getElementById('editVendorBalance').value) || 0
   };
@@ -3047,5 +3130,194 @@ async function saveUserProfile(e) {
     btn.disabled = false;
     btn.innerText = orig;
     showAppToast('⚠️ Server error updating profile', 'error');
+  }
+}
+
+// ========================================================
+// CATEGORIES MASTER & INVENTORY SUB-TABS
+// ========================================================
+let allCategories = [];
+
+async function loadCategories() {
+  try {
+    const res = await fetch(`${API_BASE}/categories?garage_id=${getActiveGarageId()}&type=all`);
+    const data = await res.json();
+    if (data.success) {
+      allCategories = data.data || [];
+      syncCategoryDropdowns();
+      renderInventoryCategoriesTable();
+    }
+  } catch (err) {
+    console.warn('Could not load categories:', err);
+  }
+}
+
+function syncCategoryDropdowns() {
+  const invCats = allCategories.filter(c => c.type === 'inventory');
+  const expCats = allCategories.filter(c => c.type === 'expenses');
+  const vndCats = allCategories.filter(c => c.type === 'vendors');
+
+  // 1. Inventory Filter & Add Component Category Dropdown
+  const invFilter = document.getElementById('invCategoryFilter');
+  if (invFilter) {
+    const prev = invFilter.value;
+    invFilter.innerHTML = '<option value="All">All Categories</option>' +
+      invCats.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('');
+    if (prev && [...invFilter.options].some(o => o.value === prev)) invFilter.value = prev;
+  }
+
+  const partCat = document.getElementById('partCategory');
+  if (partCat && invCats.length > 0) {
+    const prev = partCat.value;
+    partCat.innerHTML = invCats.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('') +
+      '<option value="__custom__">+ Create New Category...</option>';
+    if (prev && prev !== '__custom__' && [...partCat.options].some(o => o.value === prev)) partCat.value = prev;
+  }
+
+  // 2. Financials & Outflow Filter & Add Expense Category Dropdown
+  const expFilter = document.getElementById('expenseCategoryFilter');
+  if (expFilter && expCats.length > 0) {
+    const prev = expFilter.value;
+    expFilter.innerHTML = '<option value="All">All Categories</option>' +
+      expCats.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('');
+    if (prev && [...expFilter.options].some(o => o.value === prev)) expFilter.value = prev;
+  }
+
+  const expCat = document.getElementById('expCategory');
+  if (expCat && expCats.length > 0) {
+    const prev = expCat.value;
+    expCat.innerHTML = expCats.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('') +
+      '<option value="__custom__">+ Create New Category...</option>';
+    if (prev && prev !== '__custom__' && [...expCat.options].some(o => o.value === prev)) expCat.value = prev;
+  }
+
+  // 3. Vendors Add & Edit Category Dropdowns
+  ['vendorCategory', 'editVendorCategory'].forEach(id => {
+    const sel = document.getElementById(id);
+    if (sel && vndCats.length > 0) {
+      const prev = sel.value;
+      sel.innerHTML = vndCats.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('') +
+        '<option value="__custom__">+ Create New Category...</option>';
+      if (prev && prev !== '__custom__' && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+    }
+  });
+}
+
+function renderInventoryCategoriesTable() {
+  const tbody = document.getElementById('invCategoriesTableBody');
+  if (!tbody) return;
+  const invCats = allCategories.filter(c => c.type === 'inventory');
+  if (invCats.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding: 24px; color: var(--text-dim);">No categories yet. Click "+ Add Category" above.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = invCats.map((c, idx) => {
+    const count = (allInventory || []).filter(p => (p.category || '').toLowerCase() === c.name.toLowerCase()).length;
+    return `
+      <tr>
+        <td style="font-family:var(--font-mono); color:var(--text-dim);">#${idx + 1}</td>
+        <td style="font-weight:700;">🏷️ ${escapeHtml(c.name)}</td>
+        <td style="font-size:12px; color:var(--text-dim);">${escapeHtml(c.description || '—')}</td>
+        <td><span class="pill pill-confirmed">${count} Components</span></td>
+        <td>
+          <div style="display:flex; gap:6px;">
+            <button class="btn-neo btn-neo-secondary btn-neo-sm" onclick="openEditCategoryModal(${c.id})">✏️ Edit</button>
+            <button class="btn-neo btn-neo-secondary btn-neo-sm" style="color:#f87171;" onclick="deleteCategoryItem(${c.id}, '${escapeHtml(c.name)}')">✕</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function switchInventorySubTab(tab) {
+  const tabs = ['stock', 'categories', 'companies'];
+  tabs.forEach(t => {
+    const div = document.getElementById(`invSubTab_${t}`);
+    const btn = document.getElementById(`btnInvSubTab_${t}`);
+    if (div) div.style.display = t === tab ? 'block' : 'none';
+    if (btn) btn.classList.toggle('active', t === tab);
+  });
+  if (tab === 'categories') loadCategories();
+  if (tab === 'companies') loadVendors();
+}
+
+function openAddCategoryModal(defaultType = 'inventory') {
+  document.getElementById('catEditId').value = '';
+  document.getElementById('catModuleType').value = defaultType;
+  document.getElementById('catModuleType').disabled = false;
+  document.getElementById('catNameInput').value = '';
+  document.getElementById('catDescInput').value = '';
+  document.getElementById('categoryModalTitle').innerText = '🏷️ Add New Category';
+  document.getElementById('categoryModal').classList.add('open');
+}
+
+function openEditCategoryModal(catId) {
+  const cat = allCategories.find(c => c.id == catId);
+  if (!cat) return;
+  document.getElementById('catEditId').value = cat.id;
+  document.getElementById('catModuleType').value = cat.type;
+  document.getElementById('catModuleType').disabled = true;
+  document.getElementById('catNameInput').value = cat.name;
+  document.getElementById('catDescInput').value = cat.description || '';
+  document.getElementById('categoryModalTitle').innerText = `✏️ Edit Category: ${cat.name}`;
+  document.getElementById('categoryModal').classList.add('open');
+}
+
+async function submitCategoryForm(e) {
+  e.preventDefault();
+  const editId = document.getElementById('catEditId').value;
+  const type = document.getElementById('catModuleType').value;
+  const name = document.getElementById('catNameInput').value.trim();
+  const description = document.getElementById('catDescInput').value.trim();
+
+  if (!name) return;
+
+  try {
+    const url = editId ? `${API_BASE}/categories/${editId}` : `${API_BASE}/categories`;
+    const method = editId ? 'PUT' : 'POST';
+    const res = await fetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ garage_id: getActiveGarageId(), name, type, description })
+    });
+    const data = await res.json();
+    if (data.success) {
+      closeModal('categoryModal');
+      await loadCategories();
+      if (type === 'inventory') loadInventory();
+      if (type === 'expenses') loadExpenses();
+      if (type === 'vendors') loadVendors();
+      showAppToast(`✅ <strong>Category Saved!</strong> "${escapeHtml(name)}" is now ready to use.`);
+    } else {
+      showAppToast('⚠️ ' + (data.error || 'Could not save category'), 'error');
+    }
+  } catch (err) {
+    showAppToast('⚠️ Server error saving category', 'error');
+  }
+}
+
+async function saveCategorySilently(name, type) {
+  try {
+    await fetch(`${API_BASE}/categories`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ garage_id: getActiveGarageId(), name, type, description: '' })
+    });
+    await loadCategories();
+  } catch (e) {}
+}
+
+async function deleteCategoryItem(id, name) {
+  try {
+    const res = await fetch(`${API_BASE}/categories/${id}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (data.success) {
+      await loadCategories();
+      showAppToast(`🗑️ Category "${escapeHtml(name)}" removed.`);
+    }
+  } catch (err) {
+    showAppToast('Failed to delete category', 'error');
   }
 }

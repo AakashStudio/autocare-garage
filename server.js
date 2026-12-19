@@ -11,7 +11,7 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
-const { getDB, queryAll, queryOne, execute, seedDefaultRateCardForTenant } = require('./db');
+const { getDB, queryAll, queryOne, execute, seedDefaultRateCardForTenant, seedDefaultCategoriesForTenant } = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -139,6 +139,7 @@ app.post('/api/auth/signup', async (req, res) => {
     `, [tenantId, garage_name.trim(), phone || '', cleanEmail]);
 
     seedDefaultRateCardForTenant(db, tenantId);
+    seedDefaultCategoriesForTenant(db, tenantId);
 
     const userPayload = {
       id: userId,
@@ -358,6 +359,7 @@ app.post('/api/saas/garages', async (req, res) => {
     `, [tenantId, name.trim(), phone || '', cleanEmail]);
 
     seedDefaultRateCardForTenant(db, tenantId);
+    seedDefaultCategoriesForTenant(db, tenantId);
 
     res.json({
       success: true,
@@ -876,6 +878,104 @@ app.patch('/api/inventory/:id/stock', async (req, res) => {
 
     execute(db, "UPDATE inventory SET stock_qty = stock_qty + ? WHERE id = ?", [change_qty, id]);
     res.json({ success: true, message: 'Stock updated successfully' });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ==========================================
+// 3.1 CATEGORIES MASTER API (INVENTORY, OUTFLOW, VENDORS)
+// ==========================================
+app.get('/api/categories', async (req, res) => {
+  try {
+    const db = await getDB();
+    const { garage_id, type } = req.query;
+    const gId = parseInt(garage_id) || 1;
+
+    // Auto-seed starter categories if this tenant has none yet
+    seedDefaultCategoriesForTenant(db, gId);
+
+    let sql = "SELECT * FROM categories WHERE garage_id = ?";
+    const params = [gId];
+    if (type && type !== 'all') {
+      sql += " AND type = ?";
+      params.push(type);
+    }
+    sql += " ORDER BY name ASC";
+    const rows = queryAll(db, sql, params);
+    res.json({ success: true, data: rows });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/categories', async (req, res) => {
+  try {
+    const db = await getDB();
+    const { garage_id, name, type, description } = req.body;
+    const gId = parseInt(garage_id) || 1;
+    const catType = (type || 'inventory').trim();
+    const catName = (name || '').trim();
+
+    if (!catName) {
+      return res.status(400).json({ success: false, error: 'Category name is required' });
+    }
+
+    const dup = queryOne(db, "SELECT id FROM categories WHERE garage_id = ? AND type = ? AND LOWER(name) = LOWER(?)", [gId, catType, catName]);
+    if (dup) {
+      return res.status(400).json({ success: false, error: `Category "${catName}" already exists` });
+    }
+
+    const id = execute(db, "INSERT INTO categories (garage_id, name, type, description) VALUES (?, ?, ?, ?)", [
+      gId,
+      catName,
+      catType,
+      (description || '').trim()
+    ]);
+
+    res.json({ success: true, message: 'Category added successfully', id });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.put('/api/categories/:id', async (req, res) => {
+  try {
+    const db = await getDB();
+    const { id } = req.params;
+    const { name, description } = req.body;
+    const existing = queryOne(db, "SELECT * FROM categories WHERE id = ?", [id]);
+    if (!existing) {
+      return res.status(404).json({ success: false, error: 'Category not found' });
+    }
+
+    const newName = name !== undefined ? name.trim() : existing.name;
+    const newDesc = description !== undefined ? description.trim() : existing.description;
+    execute(db, "UPDATE categories SET name = ?, description = ? WHERE id = ?", [newName, newDesc, id]);
+
+    // Propagate rename to inventory/expenses/vendors if name changed
+    if (newName !== existing.name) {
+      if (existing.type === 'inventory') {
+        execute(db, "UPDATE inventory SET category = ? WHERE garage_id = ? AND category = ?", [newName, existing.garage_id, existing.name]);
+      } else if (existing.type === 'expenses') {
+        execute(db, "UPDATE expenses SET category = ? WHERE garage_id = ? AND category = ?", [newName, existing.garage_id, existing.name]);
+      } else if (existing.type === 'vendors') {
+        execute(db, "UPDATE vendors SET category = ? WHERE garage_id = ? AND category = ?", [newName, existing.garage_id, existing.name]);
+      }
+    }
+
+    res.json({ success: true, message: 'Category updated successfully' });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/categories/:id', async (req, res) => {
+  try {
+    const db = await getDB();
+    const { id } = req.params;
+    execute(db, "DELETE FROM categories WHERE id = ?", [id]);
+    res.json({ success: true, message: 'Category removed' });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

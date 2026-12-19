@@ -159,6 +159,20 @@ function upgradeSaaSSchema(db) {
       VALUES (1, 'Apex Performance AutoCare', 'Premium Multi-Brand Auto Care & Performance Studio', '+91 98765 43210', 'contact@apexauto.com', 'Plot 42, Motor Way Hub, Sector 18, Gurugram, India', 'India', '₹', 'INR', 1, 'GST', 18.0, '07AAPCA1234F1Z5', 'GSTIN', 'INV', 'Thank you for choosing Apex Performance AutoCare! Drive safe with confidence.')
     `);
   }
+
+  // 8. Categories Master Table (Inventory, Outflow/Expenses, Vendors, Rate Card)
+  db.run(`
+    CREATE TABLE IF NOT EXISTS categories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      garage_id INTEGER DEFAULT 1,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL DEFAULT 'inventory',
+      description TEXT DEFAULT '',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+
+  seedDefaultCategoriesForTenant(db, 1);
 }
 
 function saveDB(db = dbInstance) {
@@ -372,11 +386,48 @@ function seedDefaultRateCardForTenant(db, garageId) {
   saveDB(db);
 }
 
+function seedDefaultCategoriesForTenant(db, garageId) {
+  const existing = queryOne(db, "SELECT COUNT(*) as cnt FROM categories WHERE garage_id = ?", [garageId]);
+  if (existing && existing.cnt > 0) return;
+
+  const defaults = [
+    // Inventory
+    ['Fluids & Lubricants', 'inventory', 'Engine oils, coolants, brake & transmission fluids'],
+    ['Brake System', 'inventory', 'Brake pads, rotors, calipers & shoes'],
+    ['Filters', 'inventory', 'Oil, air, cabin & fuel filters'],
+    ['Ignition', 'inventory', 'Spark plugs, ignition coils & batteries'],
+    ['Suspension', 'inventory', 'Shock absorbers, struts, bushings & links'],
+    ['Accessories', 'inventory', 'Wipers, bulbs, mats & car care accessories'],
+    ['Bike Spares', 'inventory', 'Two-wheeler chains, sprockets, cables & plugs'],
+    // Outflow / Expenses
+    ['Rent', 'expenses', 'Workshop bay & premises rent'],
+    ['Electricity', 'expenses', 'Commercial power & utility bills'],
+    ['Parts Purchase', 'expenses', 'Bulk spare parts & vendor stock invoices'],
+    ['Tools', 'expenses', 'Garage machinery, scanners & hand tools'],
+    ['Salaries', 'expenses', 'Technician & staff payroll'],
+    ['Miscellaneous', 'expenses', 'General workshop overhead & petty cash'],
+    // Vendors
+    ['General Parts', 'vendors', 'Multi-brand spare parts distributors'],
+    ['Fluids & Lubricants', 'vendors', 'Oil & lubricant wholesale suppliers'],
+    ['Clutch & Brake Components', 'vendors', 'OEM braking & clutch agencies'],
+    ['Electrical & Battery', 'vendors', 'Batteries, alternators & wiring suppliers']
+  ];
+
+  for (const [name, type, desc] of defaults) {
+    db.run(
+      "INSERT INTO categories (garage_id, name, type, description) VALUES (?, ?, ?, ?)",
+      [garageId, name, type, desc]
+    );
+  }
+  saveDB(db);
+}
+
 module.exports = {
   getDB,
   saveDB,
   queryAll,
   queryOne,
   execute,
-  seedDefaultRateCardForTenant
+  seedDefaultRateCardForTenant,
+  seedDefaultCategoriesForTenant
 };
