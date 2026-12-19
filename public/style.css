@@ -7,46 +7,70 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
 
 :root {
-  /* Ultra-Modern Dark/Luxe Canvas Palette - Black & Gold */
-  --bg-canvas: #09090b;
-  --bg-card: rgba(18, 18, 20, 0.78);
-  --bg-card-hover: rgba(28, 28, 32, 0.9);
-  --bg-subtle: rgba(255, 255, 255, 0.03);
-  --bg-input: rgba(12, 12, 14, 0.88);
+  /* Microsoft Fluent 2 Design System — Dark Mica Palette */
+  --bg-canvas: #1C1C1C;
+  --bg-card: #252526;
+  --bg-card-hover: #2D2D30;
+  --bg-subtle: rgba(255, 255, 255, 0.04);
+  --bg-input: #2B2B2C;
   
-  /* Glowing Gold & Metallic Bronze Accents */
-  --primary: #d4af37;          /* Royal Rich Gold */
-  --primary-glow: rgba(212, 175, 55, 0.4);
-  --primary-gradient: linear-gradient(135deg, #fbbf24 0%, #d4af37 50%, #92400e 100%);
-  --accent-cyan: #f59e0b;      /* Warm Amber Gold */
-  --accent-purple: #fde047;    /* Bright Champagne Gold */
+  /* Microsoft Fluent Blue Accents */
+  --primary: #0078D4;
+  --primary-glow: rgba(0, 120, 212, 0.35);
+  --primary-gradient: linear-gradient(135deg, #2899F5 0%, #0078D4 100%);
+  --accent-cyan: #60CDFF;
+  --accent-purple: #60CDFF;
   
-  /* Status Micro-Tones */
-  --success: #10b981;
-  --success-glow: rgba(16, 185, 129, 0.25);
-  --warning: #f59e0b;
-  --danger: #ef4444;
-  --danger-glow: rgba(239, 68, 68, 0.25);
+  /* Fluent Status Micro-Tones */
+  --success: #107C10;
+  --success-glow: rgba(16, 124, 16, 0.25);
+  --warning: #FCE100;
+  --danger: #D13438;
+  --danger-glow: rgba(209, 52, 56, 0.25);
 
   /* Typography */
-  --text-main: #f4f4f5;
-  --text-muted: #a1a1aa;
-  --text-dim: #71717a;
-  --font-main: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --text-main: #F3F3F3;
+  --text-muted: #CCCCCC;
+  --text-dim: #9E9E9E;
+  --font-main: 'Segoe UI Variable', 'Segoe UI', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'Cascadia Code', 'JetBrains Mono', monospace;
 
-  /* Borders & Glassmorphism */
+  /* Fluent Elevation & Hairline Borders */
   --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-focus: rgba(212, 175, 55, 0.65);
-  --glass-blur: blur(16px);
-  --shadow-luxe: 0 10px 30px -10px rgba(0, 0, 0, 0.8), 0 0 1px 1px rgba(212, 175, 55, 0.12);
-  --shadow-glow: 0 0 25px -5px var(--primary-glow);
+  --border-focus: #0078D4;
+  --glass-blur: blur(20px);
+  --shadow-luxe: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --shadow-glow: 0 4px 16px rgba(0, 120, 212, 0.35);
 
   --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 12px;
-  --radius-full: 12px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-full: 8px;
+}
+
+[data-theme="light"] {
+  /* Microsoft Fluent 2 Design System — Light Mica Palette */
+  --bg-canvas: #F3F3F3;
+  --bg-card: #FFFFFF;
+  --bg-card-hover: #F9F9F9;
+  --bg-subtle: rgba(0, 0, 0, 0.03);
+  --bg-input: #FFFFFF;
+
+  --primary: #0078D4;
+  --primary-glow: rgba(0, 120, 212, 0.22);
+  --primary-gradient: linear-gradient(135deg, #0078D4 0%, #106EBE 100%);
+  --accent-cyan: #005A9E;
+  --accent-purple: #0078D4;
+
+  --text-main: #1A1A1A;
+  --text-muted: #424242;
+  --text-dim: #616161;
+
+  --border-subtle: rgba(0, 0, 0, 0.1);
+  --border-focus: #0078D4;
+  --shadow-luxe: 0 2px 8px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.06);
+  --shadow-glow: 0 2px 10px rgba(0, 120, 212, 0.25);
 }
 
 * {
@@ -62,16 +86,9 @@ html, body {
   background-color: var(--bg-canvas);
   color: var(--text-main);
   font-family: var(--font-main);
-  line-height: 1.4;
-  background-image: 
-    radial-gradient(at 0% 0%, rgba(212, 175, 55, 0.15) 0px, transparent 50%),
-    radial-gradient(at 100% 100%, rgba(180, 83, 9, 0.12) 0px, transparent 50%);
-  background-attachment: fixed;
+  line-height: 1.45;
 }
 
-/* ========================================================
-   1. ULTRA-MODERN LUXURY SIDEBAR NAVIGATION (Left Panel)
-   ======================================================== */
 .neo-sidebar {
   width: 250px;
   height: 100vh;
@@ -79,9 +96,7 @@ html, body {
   left: 0;
   top: 0;
   bottom: 0;
-  background: rgba(10, 10, 12, 0.96);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: var(--bg-card);
   border-right: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
@@ -1260,14 +1275,23 @@ body.sidebar-collapsed .sidebar-user-card button {
 .modal-overlay.open { display: flex; }
 
 .modal-box {
-  background: #111114;
+  background: var(--bg-card);
+  color: var(--text-main);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  width: 90%;
-  max-width: 480px;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 1px 1px rgba(212, 175, 55, 0.15);
+  width: 92%;
+  max-width: 500px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
   overflow: hidden;
-  animation: modalScale 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: modalScale 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.modal-content {
+  overflow-y: auto;
+  flex: 1;
 }
 
 .modal-box.large-modal {
@@ -1505,12 +1529,21 @@ body.sidebar-collapsed .sidebar-user-card button {
    MODERN TACTILE POS PAYMENT SYSTEM STYLES
    ======================================================== */
 .payment-modal-box {
-  max-width: 580px;
+  max-width: 600px;
   width: 95%;
-  background: #0f1015;
-  border: 1px solid rgba(212, 175, 55, 0.45);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.9), 0 0 35px rgba(212, 175, 55, 0.2);
-  border-radius: 14px;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-card);
+  color: var(--text-main);
+  border: 1px solid var(--primary);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+  border-radius: var(--radius-lg);
+}
+
+.payment-modal-box .modal-content {
+  overflow-y: auto;
+  flex: 1;
 }
 
 .payment-method-grid {
@@ -1766,8 +1799,12 @@ body.sidebar-collapsed .sidebar-user-card button {
    PRINT STYLES FOR DIGITAL JOB CARD
    ======================================================== */
 @media print {
+  .neo-sidebar,
   .sidebar, 
+  .neo-nav,
   .back-nav-bar, 
+  #activeGarageContextBanner,
+  .job-stepper-container,
   header, 
   .top-header, 
   #sidebarToggleBtn, 
@@ -1778,21 +1815,36 @@ body.sidebar-collapsed .sidebar-user-card button {
   }
   
   body, html {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
     background: #fff !important;
     color: #000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
   
   .app-container {
-    padding: 0 !important;
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding: 12px !important;
     margin: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
   }
   
   .job-card-view {
-    border: 1px solid #333 !important;
+    border: 1px solid #ccc !important;
     background: #fff !important;
     color: #000 !important;
     box-shadow: none !important;
-    padding: 20px !important;
+    padding: 16px !important;
+  }
+
+  .job-card-view * {
+    color: #111 !important;
+    border-color: #d1d5db !important;
   }
   
   .job-card-view input,
@@ -1835,5 +1887,100 @@ body.sidebar-collapsed .sidebar-user-card button {
   #paymentReceiptModal .thermal-paper span,
   #paymentReceiptModal .thermal-paper div {
     color: #000 !important;
+  }
+}
+
+/* ========================================================
+   MICROSOFT FLUENT LIGHT MODE OVERRIDES
+   ======================================================== */
+[data-theme="light"] .neo-nav {
+  background: rgba(255, 255, 255, 0.92);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+[data-theme="light"] .brand-logo-text,
+[data-theme="light"] .page-headline,
+[data-theme="light"] .stat-num,
+[data-theme="light"] .modal-head,
+[data-theme="light"] .neo-table td,
+[data-theme="light"] .neo-table th {
+  color: var(--text-main) !important;
+}
+
+[data-theme="light"] .input-field,
+[data-theme="light"] select.input-field,
+[data-theme="light"] textarea.input-field {
+  background: #ffffff !important;
+  color: #1a1a1a !important;
+  border: 1px solid rgba(0, 0, 0, 0.16) !important;
+  border-bottom: 2px solid rgba(0, 0, 0, 0.25) !important;
+}
+
+[data-theme="light"] .input-field:focus {
+  border-bottom-color: #0078D4 !important;
+}
+
+[data-theme="light"] .btn-neo-primary {
+  background: #0078D4 !important;
+  color: #ffffff !important;
+  border-color: #0078D4 !important;
+}
+
+[data-theme="light"] .btn-neo-secondary {
+  background: #ffffff !important;
+  color: #1a1a1a !important;
+  border: 1px solid rgba(0, 0, 0, 0.15) !important;
+}
+
+[data-theme="light"] .btn-neo-secondary:hover {
+  background: #f3f3f3 !important;
+}
+
+[data-theme="light"] .nav-tab-pill {
+  color: #424242;
+}
+
+[data-theme="light"] .nav-tab-pill.active {
+  background: rgba(0, 120, 212, 0.12);
+  color: #0078D4;
+  border-color: rgba(0, 120, 212, 0.35);
+}
+
+[data-theme="light"] .neo-table-card,
+[data-theme="light"] .glass-panel,
+[data-theme="light"] .stat-box,
+[data-theme="light"] .job-card-view {
+  background: #ffffff !important;
+  border-color: rgba(0, 0, 0, 0.08) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05) !important;
+}
+
+[data-theme="light"] [style*="color: #fff"],
+[data-theme="light"] [style*="color:#fff"],
+[data-theme="light"] [style*="color: #e2e8f0"],
+[data-theme="light"] [style*="color:#e2e8f0"],
+[data-theme="light"] [style*="color: #f1f5f9"] {
+  color: #1a1a1a !important;
+}
+
+[data-theme="light"] .btn-neo-primary,
+[data-theme="light"] .btn-neo-primary * {
+  color: #ffffff !important;
+}
+
+[data-theme="light"] .thermal-paper {
+  background: #fafafa !important;
+  color: #1a1a1a !important;
+  border-color: #cbd5e1 !important;
+}
+
+[data-theme="light"] .receipt-modal-box {
+  background: #ffffff !important;
+  color: #1a1a1a !important;
+}
+
+@media (max-width: 640px) {
+  .payment-method-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
   }
 }

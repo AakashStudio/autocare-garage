@@ -58,9 +58,13 @@
         Create New Garage (Tester)
       </button>
 
-      <a href="index.html" class="btn-neo btn-neo-secondary btn-neo-sm" style="text-decoration: none;">
+      <button class="btn-neo btn-neo-secondary btn-neo-sm" onclick="toggleSaasTheme()" id="saasThemeToggleBtn" title="Switch Light/Dark Theme">
+        ☀️ Light
+      </button>
+
+      <button class="btn-neo btn-neo-secondary btn-neo-sm" onclick="openGarageFloorSelector()">
         Open Workshop Floor →
-      </a>
+      </button>
 
       <button class="btn-neo btn-neo-secondary btn-neo-sm" onclick="handleLogout()" style="color: #f87171; border-color: rgba(239, 68, 68, 0.3);">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
@@ -247,8 +251,84 @@
     </div>
   </div>
 
+  <!-- MODAL: CONFIRM STATUS CHANGE (SUSPEND / ACTIVATE) -->
+  <div id="confirmStatusModal" class="modal-overlay">
+    <div class="modal-box" style="max-width: 440px;">
+      <div class="modal-head">
+        <span style="font-size: 14px; font-weight: 700;" id="confirmStatusModalTitle">Confirm Account Action</span>
+        <button onclick="closeModal('confirmStatusModal')" style="border:none;background:none;color:var(--text-dim);cursor:pointer;font-size:18px;">&times;</button>
+      </div>
+      <div class="modal-content" style="padding: 18px;">
+        <input type="hidden" id="confirmStatusGarageId">
+        <input type="hidden" id="confirmStatusNewValue">
+        <p id="confirmStatusMessage" style="font-size: 13.5px; color: var(--text-muted); line-height: 1.5; margin: 0;"></p>
+      </div>
+      <div class="modal-foot" style="display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px;">
+        <button type="button" class="btn-neo btn-neo-secondary" onclick="closeModal('confirmStatusModal')">Cancel</button>
+        <button type="button" class="btn-neo btn-neo-primary" id="confirmStatusSubmitBtn" onclick="executeToggleGarageStatus()">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: RESET GARAGE PASSWORD -->
+  <div id="resetPasswordModal" class="modal-overlay">
+    <div class="modal-box" style="max-width: 440px;">
+      <div class="modal-head">
+        <span style="font-size: 14px; font-weight: 700;">🔑 Reset Garage Admin Password</span>
+        <button onclick="closeModal('resetPasswordModal')" style="border:none;background:none;color:var(--text-dim);cursor:pointer;font-size:18px;">&times;</button>
+      </div>
+      <div class="modal-content" style="padding: 18px;">
+        <input type="hidden" id="resetPassGarageId">
+        <p style="font-size: 12.5px; color: var(--text-muted); margin-bottom: 12px;">
+          Set a new login password for <strong id="resetPassGarageName"></strong>:
+        </p>
+        <div class="input-container">
+          <label class="input-label">New Password *</label>
+          <input type="text" id="resetPassInput" class="input-field" style="font-family: var(--font-mono); font-weight: 700;">
+        </div>
+      </div>
+      <div class="modal-foot" style="display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px;">
+        <button type="button" class="btn-neo btn-neo-secondary" onclick="closeModal('resetPasswordModal')">Cancel</button>
+        <button type="button" class="btn-neo btn-neo-primary" onclick="executeResetPassword()">Update Password</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: SELECT GARAGE TO OPEN WORKSHOP FLOOR -->
+  <div id="selectGarageFloorModal" class="modal-overlay">
+    <div class="modal-box" style="max-width: 480px;">
+      <div class="modal-head">
+        <span style="font-size: 14px; font-weight: 700;">🏢 Select Garage Workshop Floor</span>
+        <button onclick="closeModal('selectGarageFloorModal')" style="border:none;background:none;color:var(--text-dim);cursor:pointer;font-size:18px;">&times;</button>
+      </div>
+      <div class="modal-content" style="padding: 18px;">
+        <p style="font-size: 12.5px; color: var(--text-muted); margin-bottom: 12px;">
+          Choose which registered garage workspace you want to inspect and manage:
+        </p>
+        <div id="garageFloorList" style="display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow-y: auto;"></div>
+      </div>
+    </div>
+  </div>
+
   <script>
     const API_BASE = '/api';
+    let cachedGaragesList = [];
+
+    (function initSaasTheme() {
+      const saved = localStorage.getItem('apex_theme') || 'dark';
+      document.documentElement.setAttribute('data-theme', saved);
+      const btn = document.getElementById('saasThemeToggleBtn');
+      if (btn) btn.innerText = saved === 'light' ? '🌙 Dark' : '☀️ Light';
+    })();
+
+    function toggleSaasTheme() {
+      const current = document.documentElement.getAttribute('data-theme') || 'dark';
+      const next = current === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('apex_theme', next);
+      const btn = document.getElementById('saasThemeToggleBtn');
+      if (btn) btn.innerText = next === 'light' ? '🌙 Dark' : '☀️ Light';
+    }
 
     // Verify Super Admin Access on Load
     document.addEventListener('DOMContentLoaded', () => {
@@ -300,6 +380,7 @@
         const data = await res.json();
         if (data.success) {
           const garages = data.data;
+          cachedGaragesList = garages;
           document.getElementById('garagesCountPill').innerText = `${garages.length} Workshops`;
 
           if (garages.length === 0) {
@@ -343,10 +424,13 @@
                 </td>
                 <td>
                   <div style="display: flex; gap: 6px; align-items: center;">
+                    <button class="btn-neo btn-neo-primary btn-neo-sm" title="Open this garage's workshop floor" onclick="openGarageFloor(${g.id}, '${escapeHtml(g.name)}')">
+                      🏢 Open Floor
+                    </button>
                     <button class="btn-neo btn-neo-secondary btn-neo-sm" title="Copy shareable credentials" onclick="showCredentialsCard('${escapeHtml(g.name)}', '${escapeHtml(g.admin_email)}', '${escapeHtml(g.admin_password)}')">
                       📋 Share
                     </button>
-                    <button class="btn-neo btn-neo-secondary btn-neo-sm" title="${isActive ? 'Suspend' : 'Activate'}" onclick="toggleGarageStatus(${g.id}, '${isActive ? 'Suspended' : 'Active'}')" style="color: ${isActive ? '#f87171' : '#34d399'};">
+                    <button class="btn-neo btn-neo-secondary btn-neo-sm" title="${isActive ? 'Suspend' : 'Activate'}" onclick="toggleGarageStatus(${g.id}, '${isActive ? 'Suspended' : 'Active'}', '${escapeHtml(g.name)}')" style="color: ${isActive ? '#f87171' : '#34d399'};">
                       ${isActive ? 'Suspend' : 'Activate'}
                     </button>
                     <button class="btn-neo btn-neo-secondary btn-neo-sm" title="Reset password" onclick="promptResetPassword(${g.id}, '${escapeHtml(g.name)}')">
@@ -400,11 +484,34 @@
           // Show generated credentials modal
           showCredentialsCard(payload.name, payload.email, payload.password);
         } else {
-          alert('Error: ' + data.error);
+          showBanner('Error: ' + data.error, 'error');
         }
       } catch (err) {
-        alert('Server error creating garage');
+        showBanner('Server error creating garage', 'error');
       }
+    }
+
+    function openGarageFloor(garageId, garageName) {
+      localStorage.setItem('apex_impersonate_garage', JSON.stringify({ id: garageId, name: garageName }));
+      window.location.href = `index.html?garage_id=${garageId}`;
+    }
+
+    function openGarageFloorSelector() {
+      const container = document.getElementById('garageFloorList');
+      if (!cachedGaragesList || cachedGaragesList.length === 0) {
+        showBanner('No garages available to open.', 'error');
+        return;
+      }
+      container.innerHTML = cachedGaragesList.map(g => `
+        <button class="btn-neo btn-neo-secondary" style="width: 100%; justify-content: space-between; padding: 10px 14px; text-align: left;" onclick="openGarageFloor(${g.id}, '${escapeHtml(g.name)}')">
+          <div>
+            <div style="font-weight: 700;">#${g.id} — ${escapeHtml(g.name)}</div>
+            <div style="font-size: 11px; color: var(--text-dim);">${escapeHtml(g.owner_name || '')} • ${g.bookings_count} bookings</div>
+          </div>
+          <span style="color: var(--accent-primary, #0078D4); font-weight: 700;">Open →</span>
+        </button>
+      `).join('');
+      document.getElementById('selectGarageFloorModal').classList.add('open');
     }
 
     let currentCopyText = '';
@@ -421,12 +528,29 @@
       navigator.clipboard.writeText(currentCopyText).then(() => {
         showBanner('Credentials copied to clipboard! You can paste in WhatsApp/Email.');
       }).catch(() => {
-        alert('Copied!');
+        showBanner('Copied to clipboard!');
       });
     }
 
-    async function toggleGarageStatus(id, newStatus) {
-      if (!confirm(`Are you sure you want to set Garage #${id} to ${newStatus}?`)) return;
+    function toggleGarageStatus(id, newStatus, garageName) {
+      document.getElementById('confirmStatusGarageId').value = id;
+      document.getElementById('confirmStatusNewValue').value = newStatus;
+      const isSuspend = newStatus === 'Suspended';
+      document.getElementById('confirmStatusModalTitle').innerText = isSuspend ? '⚠️ Suspend Garage Account' : '✅ Activate Garage Account';
+      document.getElementById('confirmStatusMessage').innerHTML = isSuspend
+        ? `Are you sure you want to <strong>suspend</strong> <strong>${escapeHtml(garageName || 'Garage #' + id)}</strong>? Users in this garage will no longer be able to log in until reactivated.`
+        : `Are you sure you want to <strong>activate</strong> <strong>${escapeHtml(garageName || 'Garage #' + id)}</strong>? Users will regain immediate access.`;
+      const btn = document.getElementById('confirmStatusSubmitBtn');
+      btn.innerText = isSuspend ? 'Suspend Account' : 'Activate Account';
+      btn.style.background = isSuspend ? '#d13438' : '#107c10';
+      btn.style.color = '#fff';
+      document.getElementById('confirmStatusModal').classList.add('open');
+    }
+
+    async function executeToggleGarageStatus() {
+      const id = document.getElementById('confirmStatusGarageId').value;
+      const newStatus = document.getElementById('confirmStatusNewValue').value;
+      closeModal('confirmStatusModal');
 
       try {
         const res = await fetch(`${API_BASE}/saas/garages/${id}/status`, {
@@ -439,16 +563,29 @@
           showBanner(`Garage #${id} status updated to ${newStatus}`);
           loadSaasData();
         } else {
-          alert(data.error);
+          showBanner(data.error || 'Failed to update status', 'error');
         }
       } catch (e) {
-        alert('Error updating status');
+        showBanner('Error updating status', 'error');
       }
     }
 
-    async function promptResetPassword(id, name) {
-      const newPass = prompt(`Enter new password for ${name}:`, 'Apex@' + Math.floor(1000 + Math.random() * 9000));
-      if (!newPass) return;
+    function promptResetPassword(id, name) {
+      document.getElementById('resetPassGarageId').value = id;
+      document.getElementById('resetPassGarageName').innerText = name;
+      document.getElementById('resetPassInput').value = 'Apex@' + Math.floor(1000 + Math.random() * 9000);
+      document.getElementById('resetPasswordModal').classList.add('open');
+    }
+
+    async function executeResetPassword() {
+      const id = document.getElementById('resetPassGarageId').value;
+      const name = document.getElementById('resetPassGarageName').innerText;
+      const newPass = document.getElementById('resetPassInput').value.trim();
+      if (!newPass) {
+        showBanner('Please enter a valid password.', 'error');
+        return;
+      }
+      closeModal('resetPasswordModal');
 
       try {
         const res = await fetch(`${API_BASE}/saas/garages/${id}/reset-password`, {
@@ -461,16 +598,18 @@
           showBanner(`Password updated for ${name} to: ${newPass}`);
           loadSaasData();
         } else {
-          alert(data.error);
+          showBanner(data.error || 'Failed to reset password', 'error');
         }
       } catch (e) {
-        alert('Error resetting password');
+        showBanner('Error resetting password', 'error');
       }
     }
 
-    function showBanner(msg) {
+    function showBanner(msg, type = 'success') {
       const banner = document.getElementById('saasAlertBanner');
       document.getElementById('saasAlertMsg').innerText = msg;
+      banner.style.borderColor = type === 'error' ? 'rgba(209, 52, 56, 0.6)' : '';
+      banner.style.color = type === 'error' ? '#f87171' : '';
       banner.classList.add('show');
       setTimeout(() => banner.classList.remove('show'), 5000);
     }

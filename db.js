@@ -50,6 +50,7 @@ function upgradeSaaSSchema(db) {
     "ALTER TABLE users ADD COLUMN status TEXT DEFAULT 'Active'",
     "ALTER TABLE bookings ADD COLUMN garage_id INTEGER DEFAULT 1",
     "ALTER TABLE bookings ADD COLUMN extra_items TEXT DEFAULT '[]'",
+    "ALTER TABLE bookings ADD COLUMN vehicle_type TEXT DEFAULT 'Car'",
     "ALTER TABLE inventory ADD COLUMN garage_id INTEGER DEFAULT 1",
     "ALTER TABLE expenses ADD COLUMN garage_id INTEGER DEFAULT 1",
     "ALTER TABLE staff ADD COLUMN garage_id INTEGER DEFAULT 1",
@@ -347,10 +348,35 @@ function execute(db, sql, params = []) {
   return res ? res.id : null;
 }
 
+function seedDefaultRateCardForTenant(db, garageId) {
+  const existing = queryOne(db, "SELECT COUNT(*) as cnt FROM services_rate_card WHERE garage_id = ?", [garageId]);
+  if (existing && existing.cnt > 0) return;
+
+  const defaults = [
+    ['SRV-WASH', 'Foam Washing & Vacuum', 'Cleaning & Wash', 350, 45, 'High pressure snow foam body wash, underbody rinse, cabin vacuum, dashboard polish'],
+    ['SRV-OIL', 'Synthetic Engine Oil & Filter Flush', 'Fluids & Lubricants', 850, 40, 'Full synthetic engine oil replacement, OEM spin-on filter, fluid top-up'],
+    ['SRV-NORMAL', 'Normal / Periodic Full Service', 'Periodic Service', 1500, 120, '40-point vehicle inspection, spark plugs, filters check, brake cleaning, engine tuning'],
+    ['SRV-DEEP', 'Complete Deep Detailing & Steam Wash', 'Detailing', 2200, 180, 'Full interior steam extraction, exterior clay bar, high-gloss machine polish & ceramic sealant'],
+    ['SRV-BRAKE', 'Brake Pad Replacement & Rotor Check', 'Mechanical & Brakes', 650, 60, 'Front/Rear brake pad inspection, caliper slide pin greasing, rotor thickness measurement'],
+    ['SRV-AC', 'AC Diagnostic & Gas Recharge', 'AC & Electrical', 750, 45, 'Refrigerant R134a recovery & refill, leak testing, cabin filter check, antibacterial duct clean'],
+    ['SRV-WHEEL', 'Wheel Balancing & 3D Laser Alignment', 'Mechanical & Brakes', 500, 45, 'Computerized 4-wheel laser alignment, alloy dynamic balancing, tire pressure optimization'],
+    ['SRV-BATTERY', 'Battery Health & Electrical Diagnosis', 'AC & Electrical', 400, 30, 'Cold Cranking Amps (CCA) load test, alternator charging rate, starter motor current draw']
+  ];
+
+  for (const [code, name, cat, price, mins, desc] of defaults) {
+    db.run(
+      "INSERT INTO services_rate_card (garage_id, service_code, service_name, category, base_price, estimated_time_mins, description) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      [garageId, code, name, cat, price, mins, desc]
+    );
+  }
+  saveDB(db);
+}
+
 module.exports = {
   getDB,
   saveDB,
   queryAll,
   queryOne,
-  execute
+  execute,
+  seedDefaultRateCardForTenant
 };

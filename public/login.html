@@ -8,14 +8,21 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <script>
+    // Apply saved Fluent theme immediately
+    (function() {
+      const savedTheme = localStorage.getItem('apex_theme') || 'dark';
+      document.documentElement.setAttribute('data-theme', savedTheme);
+    })();
+  </script>
   <style>
     body, html {
       height: 100%;
       margin: 0;
       padding: 0;
-      background-color: #080c14;
-      font-family: 'Plus Jakarta Sans', sans-serif;
-      color: #f1f5f9;
+      background-color: var(--bg-base, #1C1C1C);
+      font-family: 'Segoe UI Variable', 'Segoe UI', 'Plus Jakarta Sans', sans-serif;
+      color: var(--text-main, #F3F3F3);
       overflow-x: hidden;
     }
 
@@ -26,22 +33,23 @@
       width: 100%;
     }
 
-    /* Left Form Panel */
+    /* Left Form Panel - Fluent Mica */
     .auth-left-panel {
-      background: #09090b;
-      border-right: 1px solid rgba(255, 255, 255, 0.08);
-      padding: 40px 48px;
+      background: var(--bg-surface, #202020);
+      border-right: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+      padding: 36px 44px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
       position: relative;
       z-index: 10;
-      box-shadow: 20px 0 50px rgba(0, 0, 0, 0.6);
+      box-shadow: 20px 0 50px rgba(0, 0, 0, 0.25);
     }
 
     .auth-brand-strip {
       display: flex;
       align-items: center;
+      justify-content: space-between;
       gap: 12px;
       margin-bottom: 24px;
     }
@@ -49,39 +57,45 @@
     .auth-brand-icon {
       width: 40px;
       height: 40px;
-      background: linear-gradient(135deg, #fbbf24 0%, #d4af37 50%, #92400e 100%);
+      background: linear-gradient(135deg, #0078D4 0%, #005A9E 100%);
       border-radius: 8px;
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 0 20px rgba(212, 175, 55, 0.4);
+      box-shadow: 0 4px 14px rgba(0, 120, 212, 0.35);
+      color: #fff;
     }
 
     .auth-brand-title {
       font-size: 20px;
-      font-weight: 800;
-      color: #fff;
-      letter-spacing: -0.4px;
+      font-weight: 700;
+      color: var(--text-main, #fff);
+      letter-spacing: -0.3px;
     }
 
     .auth-brand-tag {
       font-size: 10.5px;
       font-weight: 700;
-      background: rgba(212, 175, 55, 0.16);
-      border: 1px solid rgba(212, 175, 55, 0.45);
-      color: #fbbf24;
+      background: rgba(0, 120, 212, 0.14);
+      border: 1px solid rgba(0, 120, 212, 0.35);
+      color: #60CDFF;
       padding: 2px 7px;
       border-radius: 4px;
       margin-left: 8px;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.4px;
+    }
+
+    [data-theme="light"] .auth-brand-tag {
+      color: #0078D4;
+      background: rgba(0, 120, 212, 0.1);
     }
 
     /* Tab Switcher */
     .auth-tab-pill-box {
       display: flex;
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 8px;
+      background: var(--bg-subtle, rgba(255, 255, 255, 0.04));
+      border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+      border-radius: 6px;
       padding: 4px;
       margin-bottom: 24px;
       gap: 4px;
@@ -89,16 +103,16 @@
 
     .auth-tab-btn {
       flex: 1;
-      padding: 9px 12px;
+      padding: 8px 12px;
       border: none;
       background: transparent;
-      color: #94a3b8;
+      color: var(--text-muted, #A0A0A0);
       font-size: 13px;
-      font-weight: 700;
+      font-weight: 600;
       font-family: inherit;
-      border-radius: 6px;
+      border-radius: 4px;
       cursor: pointer;
-      transition: all 0.2s ease;
+      transition: all 0.15s ease;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -106,23 +120,22 @@
     }
 
     .auth-tab-btn.active {
-      background: rgba(212, 175, 55, 0.2);
+      background: #0078D4;
       color: #fff;
-      border: 1px solid rgba(212, 175, 55, 0.5);
-      box-shadow: 0 0 15px rgba(212, 175, 55, 0.3);
+      box-shadow: 0 2px 8px rgba(0, 120, 212, 0.3);
     }
 
     .auth-title {
       font-size: 24px;
-      font-weight: 800;
-      color: #fff;
-      letter-spacing: -0.5px;
+      font-weight: 700;
+      color: var(--text-main, #fff);
+      letter-spacing: -0.4px;
       margin-bottom: 6px;
     }
 
     .auth-sub {
       font-size: 13px;
-      color: #94a3b8;
+      color: var(--text-muted, #A0A0A0);
       line-height: 1.5;
       margin-bottom: 22px;
     }
@@ -136,11 +149,9 @@
     }
 
     .form-label {
-      font-size: 11.5px;
-      font-weight: 700;
-      color: #94a3b8;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted, #B0B0B0);
     }
 
     .form-input-wrap {
@@ -151,21 +162,22 @@
 
     .form-input {
       width: 100%;
-      background: rgba(14, 14, 16, 0.88);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 8px;
-      padding: 11px 14px;
+      background: var(--bg-input, rgba(255, 255, 255, 0.05));
+      border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.12));
+      border-bottom: 2px solid var(--border-subtle, rgba(255, 255, 255, 0.25));
+      border-radius: 4px;
+      padding: 10px 12px;
       font-size: 13.5px;
-      color: #fff;
+      color: var(--text-main, #fff);
       font-family: inherit;
       outline: none;
-      transition: all 0.2s;
+      transition: all 0.15s;
     }
 
     .form-input:focus {
-      border-color: #d4af37;
-      box-shadow: 0 0 15px rgba(212, 175, 55, 0.35);
-      background: rgba(20, 20, 24, 0.98);
+      border-color: var(--border-subtle, rgba(255, 255, 255, 0.15));
+      border-bottom: 2px solid #0078D4;
+      background: var(--bg-input-focus, rgba(255, 255, 255, 0.08));
     }
 
     .form-helper-row {
@@ -193,27 +205,26 @@
 
     .auth-btn-primary {
       width: 100%;
-      padding: 13px;
-      background: linear-gradient(135deg, #fbbf24 0%, #d4af37 50%, #92400e 100%);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      border-radius: 8px;
-      color: #000;
+      padding: 11px 16px;
+      background: #0078D4;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 4px;
+      color: #ffffff;
       font-size: 14px;
-      font-weight: 800;
+      font-weight: 600;
       font-family: inherit;
       cursor: pointer;
-      box-shadow: 0 0 25px rgba(212, 175, 55, 0.4);
+      box-shadow: 0 2px 8px rgba(0, 120, 212, 0.3);
       display: flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
-      transition: all 0.2s ease;
+      transition: all 0.15s ease;
     }
 
     .auth-btn-primary:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 0 35px rgba(212, 175, 55, 0.65);
-      filter: brightness(1.08);
+      background: #106EBE;
+      box-shadow: 0 4px 12px rgba(0, 120, 212, 0.45);
     }
 
     .auth-btn-primary:active {
@@ -625,14 +636,17 @@
       const icon = document.getElementById('authAlertIcon');
       const text = document.getElementById('authAlertMsg');
 
+      alertBox.style.display = 'flex';
       alertBox.className = `auth-alert ${type}`;
       icon.innerHTML = type === "error" ? "⚠️" : "✅";
       text.innerText = msg;
+      alertBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
     function hideAlert() {
       const alertBox = document.getElementById('authAlert');
       alertBox.style.display = 'none';
+      alertBox.className = 'auth-alert';
     }
 
     // Handle Login Submit

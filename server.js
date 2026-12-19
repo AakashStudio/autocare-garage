@@ -11,7 +11,7 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
-const { getDB, queryAll, queryOne, execute } = require('./db');
+const { getDB, queryAll, queryOne, execute, seedDefaultRateCardForTenant } = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -130,6 +130,16 @@ app.post('/api/auth/signup', async (req, res) => {
       phone || ''
     ]);
 
+    // 3. Seed isolated default garage settings & starter rate card for this new tenant
+    execute(db, `
+      INSERT INTO garage_settings (
+        garage_id, garage_name, tagline, phone, email, address, country, currency_symbol, currency_code,
+        tax_enabled, tax_name, tax_rate, tax_number, tax_label, invoice_prefix, footer_notes
+      ) VALUES (?, ?, 'Multi-Brand Auto Care & Workshop', ?, ?, '', 'India', '₹', 'INR', 1, 'GST', 18.0, '', 'GSTIN', 'INV', 'Thank you for choosing us!')
+    `, [tenantId, garage_name.trim(), phone || '', cleanEmail]);
+
+    seedDefaultRateCardForTenant(db, tenantId);
+
     const userPayload = {
       id: userId,
       name: owner_name.trim(),
@@ -180,6 +190,55 @@ app.get('/api/auth/me', async (req, res) => {
       user: {
         ...user,
         garage_name: tenant ? tenant.name : (user.role === 'super_admin' ? 'ApexAuto Platform Master' : 'Main Garage'),
+        plan_tier: tenant ? tenant.plan_tier : 'Enterprise'
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Update Current User Profile
+app.put('/api/auth/profile', async (req, res) => {
+  try {
+    const db = await getDB();
+    const { user_id, name, phone, current_password, new_password } = req.body;
+    if (!user_id || !name) {
+      return res.status(400).json({ success: false, error: 'User ID and Name are required' });
+    }
+
+    const user = queryOne(db, "SELECT * FROM users WHERE id = ?", [user_id]);
+    if (!user) {
+      return res.status(404).json({ success: false, error: 'User not found' });
+    }
+
+    let updatedPassword = user.password;
+    if (new_password && new_password.trim()) {
+      if (!current_password || current_password !== user.password) {
+        return res.status(400).json({ success: false, error: 'Current password is incorrect' });
+      }
+      updatedPassword = new_password.trim();
+    }
+
+    execute(db, "UPDATE users SET name = ?, phone = ?, password = ? WHERE id = ?", [
+      name.trim(),
+      phone !== undefined ? phone.trim() : user.phone,
+      updatedPassword,
+      user_id
+    ]);
+
+    const updated = queryOne(db, "SELECT id, garage_id, name, email, phone, role, status FROM users WHERE id = ?", [user_id]);
+    let tenant = null;
+    if (updated.garage_id) {
+      tenant = queryOne(db, "SELECT * FROM tenants WHERE id = ?", [updated.garage_id]);
+    }
+
+    res.json({
+      success: true,
+      message: 'Profile updated successfully!',
+      user: {
+        ...updated,
+        garage_name: tenant ? tenant.name : (updated.role === 'super_admin' ? 'ApexAuto Platform Master' : 'Main Garage'),
         plan_tier: tenant ? tenant.plan_tier : 'Enterprise'
       }
     });
@@ -291,6 +350,15 @@ app.post('/api/saas/garages', async (req, res) => {
       phone || ''
     ]);
 
+    execute(db, `
+      INSERT INTO garage_settings (
+        garage_id, garage_name, tagline, phone, email, address, country, currency_symbol, currency_code,
+        tax_enabled, tax_name, tax_rate, tax_number, tax_label, invoice_prefix, footer_notes
+      ) VALUES (?, ?, 'Multi-Brand Auto Care & Workshop', ?, ?, '', 'India', '₹', 'INR', 1, 'GST', 18.0, '', 'GSTIN', 'INV', 'Thank you for choosing us!')
+    `, [tenantId, name.trim(), phone || '', cleanEmail]);
+
+    seedDefaultRateCardForTenant(db, tenantId);
+
     res.json({
       success: true,
       message: 'New garage workspace and credentials generated successfully!',
@@ -357,18 +425,22 @@ app.get('/api/dashboard/stats', async (req, res) => {
   try {
     const db = await getDB();
     const today = new Date().toISOString().split('T')[0];
+    const { garage_id } = req.query;
+    const gFilter = (garage_id && garage_id !== 'all') ? " AND garage_id = ?" : "";
+    const gWhere = (garage_id && garage_id !== 'all') ? " WHERE garage_id = ?" : "";
+    const gParam = (garage_id && garage_id !== 'all') ? [garage_id] : [];
 
-    const todayBookings = queryAll(db, "SELECT * FROM bookings WHERE booking_date = ?", [today]);
-    const totalBookings = queryOne(db, "SELECT COUNT(*) as count FROM bookings").count;
-    const pendingBookings = queryOne(db, "SELECT COUNT(*) as count FROM bookings WHERE status = 'Pending'").count;
+    const todayBookings = queryAll(db, `SELECT * FROM bookings WHERE booking_date = ?${gFilter}`, [today, ...gParam]);
+    const totalBookings = queryOne(db, `SELECT COUNT(*) as count FROM bookings${gWhere}`, gParam).count;
+    const pendingBookings = queryOne(db, `SELECT COUNT(*) as count FROM bookings WHERE status = 'Pending'${gFilter}`, gParam).count;
     
-    const lowStockParts = queryAll(db, "SELECT * FROM inventory WHERE stock_qty <= min_threshold");
-    const totalInventoryValue = queryOne(db, "SELECT SUM(stock_qty * selling_price) as val FROM inventory").val || 0;
+    const lowStockParts = queryAll(db, `SELECT * FROM inventory WHERE stock_qty <= min_threshold${gFilter}`, gParam);
+    const totalInventoryValue = queryOne(db, `SELECT SUM(stock_qty * selling_price) as val FROM inventory${gWhere}`, gParam).val || 0;
     
-    const totalExpenses = queryOne(db, "SELECT SUM(amount) as total FROM expenses").total || 0;
-    const activeStaff = queryOne(db, "SELECT COUNT(*) as count FROM staff WHERE status = 'Active'").count;
-    const totalVendors = queryOne(db, "SELECT COUNT(*) as count FROM vendors").count;
-    const pendingVendorPay = queryOne(db, "SELECT SUM(pending_payment) as total FROM vendors").total || 0;
+    const totalExpenses = queryOne(db, `SELECT SUM(amount) as total FROM expenses${gWhere}`, gParam).total || 0;
+    const activeStaff = queryOne(db, `SELECT COUNT(*) as count FROM staff WHERE status = 'Active'${gFilter}`, gParam).count;
+    const totalVendors = queryOne(db, `SELECT COUNT(*) as count FROM vendors${gWhere}`, gParam).count;
+    const pendingVendorPay = queryOne(db, `SELECT SUM(pending_payment) as total FROM vendors${gWhere}`, gParam).total || 0;
 
     res.json({
       success: true,
@@ -453,6 +525,7 @@ app.post('/api/bookings', async (req, res) => {
       customer_email,
       reg_number,
       vehicle_name,
+      vehicle_type,
       service_type,
       booking_date,
       time_slot,
@@ -470,9 +543,9 @@ app.post('/api/bookings', async (req, res) => {
     const sql = `
       INSERT INTO bookings (
         garage_id, booking_number, customer_id, customer_name, customer_phone, customer_email,
-        reg_number, vehicle_name, service_type, booking_date, time_slot,
+        reg_number, vehicle_name, vehicle_type, service_type, booking_date, time_slot,
         issue_description, answers_json, status, total_amount, notes
-      ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, 'Booked via customer portal')
+      ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, 'Booked via customer portal')
     `;
 
     const id = execute(db, sql, [
@@ -483,6 +556,7 @@ app.post('/api/bookings', async (req, res) => {
       customer_email || '',
       reg_number.toUpperCase().trim(),
       vehicle_name || 'Generic Vehicle',
+      vehicle_type || 'Car',
       service_type,
       booking_date,
       time_slot,
@@ -565,6 +639,7 @@ app.put('/api/bookings/:id', async (req, res) => {
       customer_email,
       reg_number,
       vehicle_name,
+      vehicle_type,
       service_type,
       booking_date,
       time_slot,
@@ -588,6 +663,7 @@ app.put('/api/bookings/:id', async (req, res) => {
     const updatedCustomerEmail = customer_email !== undefined ? customer_email : cur.customer_email;
     const updatedRegNumber = reg_number !== undefined ? reg_number.toUpperCase().trim() : cur.reg_number;
     const updatedVehicleName = vehicle_name !== undefined ? vehicle_name : cur.vehicle_name;
+    const updatedVehicleType = vehicle_type !== undefined ? vehicle_type : (cur.vehicle_type || 'Car');
     const updatedServiceType = service_type !== undefined ? service_type : cur.service_type;
     const updatedBookingDate = booking_date !== undefined ? booking_date : cur.booking_date;
     const updatedTimeSlot = time_slot !== undefined ? time_slot : cur.time_slot;
@@ -606,6 +682,7 @@ app.put('/api/bookings/:id', async (req, res) => {
           customer_email = ?,
           reg_number = ?,
           vehicle_name = ?,
+          vehicle_type = ?,
           service_type = ?,
           booking_date = ?,
           time_slot = ?,
@@ -625,6 +702,7 @@ app.put('/api/bookings/:id', async (req, res) => {
       updatedCustomerEmail,
       updatedRegNumber,
       updatedVehicleName,
+      updatedVehicleType,
       updatedServiceType,
       updatedBookingDate,
       updatedTimeSlot,
@@ -677,7 +755,7 @@ app.patch('/api/bookings/:id/reschedule', async (req, res) => {
 app.get('/api/slots/availability', async (req, res) => {
   try {
     const db = await getDB();
-    const { date } = req.query;
+    const { date, garage_id } = req.query;
     if (!date) return res.status(400).json({ success: false, error: 'Date is required' });
 
     const standardSlots = [
@@ -687,7 +765,15 @@ app.get('/api/slots/availability', async (req, res) => {
       '04:00 PM - 06:00 PM'
     ];
 
-    const booked = queryAll(db, "SELECT time_slot, COUNT(*) as count FROM bookings WHERE booking_date = ? AND status != 'Cancelled' GROUP BY time_slot", [date]);
+    let sql = "SELECT time_slot, COUNT(*) as count FROM bookings WHERE booking_date = ? AND status != 'Cancelled'";
+    const params = [date];
+    if (garage_id && garage_id !== 'all') {
+      sql += " AND garage_id = ?";
+      params.push(garage_id);
+    }
+    sql += " GROUP BY time_slot";
+
+    const booked = queryAll(db, sql, params);
     const bookedMap = {};
     booked.forEach(b => { bookedMap[b.time_slot] = b.count; });
 
@@ -715,7 +801,7 @@ app.get('/api/slots/availability', async (req, res) => {
 app.get('/api/inventory', async (req, res) => {
   try {
     const db = await getDB();
-    const { search, category, low_stock } = req.query;
+    const { search, category, low_stock, garage_id } = req.query;
     let sql = `
       SELECT i.*, v.company_name as vendor_name 
       FROM inventory i 
@@ -723,6 +809,11 @@ app.get('/api/inventory', async (req, res) => {
       WHERE 1=1
     `;
     const params = [];
+
+    if (garage_id && garage_id !== 'all') {
+      sql += " AND i.garage_id = ?";
+      params.push(garage_id);
+    }
 
     if (low_stock === 'true') {
       sql += " AND i.stock_qty <= i.min_threshold";
@@ -748,17 +839,18 @@ app.get('/api/inventory', async (req, res) => {
 app.post('/api/inventory', async (req, res) => {
   try {
     const db = await getDB();
-    const { sku, part_name, category, stock_qty, min_threshold, unit_cost, selling_price, location, vendor_id } = req.body;
+    const { sku, part_name, category, stock_qty, min_threshold, unit_cost, selling_price, location, vendor_id, garage_id } = req.body;
 
     if (!sku || !part_name || !selling_price) {
       return res.status(400).json({ success: false, error: 'SKU, Part Name & Selling Price are required' });
     }
 
     const sql = `
-      INSERT INTO inventory (sku, part_name, category, stock_qty, min_threshold, unit_cost, selling_price, location, vendor_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO inventory (garage_id, sku, part_name, category, stock_qty, min_threshold, unit_cost, selling_price, location, vendor_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
     const id = execute(db, sql, [
+      garage_id || 1,
       sku.toUpperCase().trim(),
       part_name,
       category || 'General',
@@ -795,10 +887,14 @@ app.patch('/api/inventory/:id/stock', async (req, res) => {
 app.get('/api/expenses', async (req, res) => {
   try {
     const db = await getDB();
-    const { category, month } = req.query;
+    const { category, month, garage_id } = req.query;
     let sql = "SELECT * FROM expenses WHERE 1=1";
     const params = [];
 
+    if (garage_id && garage_id !== 'all') {
+      sql += " AND garage_id = ?";
+      params.push(garage_id);
+    }
     if (category && category !== 'All') {
       sql += " AND category = ?";
       params.push(category);
@@ -812,7 +908,14 @@ app.get('/api/expenses', async (req, res) => {
     const expenses = queryAll(db, sql, params);
     
     // Category totals
-    const catTotals = queryAll(db, "SELECT category, SUM(amount) as total FROM expenses GROUP BY category");
+    let catSql = "SELECT category, SUM(amount) as total FROM expenses";
+    const catParams = [];
+    if (garage_id && garage_id !== 'all') {
+      catSql += " WHERE garage_id = ?";
+      catParams.push(garage_id);
+    }
+    catSql += " GROUP BY category";
+    const catTotals = queryAll(db, catSql, catParams);
 
     res.json({ success: true, data: expenses, categoryTotals: catTotals });
   } catch (err) {
@@ -823,17 +926,18 @@ app.get('/api/expenses', async (req, res) => {
 app.post('/api/expenses', async (req, res) => {
   try {
     const db = await getDB();
-    const { title, category, amount, expense_date, payment_mode, notes, vendor_id, vendor_name } = req.body;
+    const { title, category, amount, expense_date, payment_mode, notes, vendor_id, vendor_name, garage_id } = req.body;
 
     if (!title || !amount || !expense_date) {
       return res.status(400).json({ success: false, error: 'Title, amount and date are required' });
     }
 
     const sql = `
-      INSERT INTO expenses (title, category, amount, expense_date, payment_mode, notes, vendor_id, vendor_name)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO expenses (garage_id, title, category, amount, expense_date, payment_mode, notes, vendor_id, vendor_name)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
     const id = execute(db, sql, [
+      garage_id || 1,
       title,
       category || 'Miscellaneous',
       parseFloat(amount),
@@ -856,7 +960,15 @@ app.post('/api/expenses', async (req, res) => {
 app.get('/api/staff', async (req, res) => {
   try {
     const db = await getDB();
-    const staff = queryAll(db, "SELECT * FROM staff ORDER BY id ASC");
+    const { garage_id } = req.query;
+    let sql = "SELECT * FROM staff WHERE 1=1";
+    const params = [];
+    if (garage_id && garage_id !== 'all') {
+      sql += " AND garage_id = ?";
+      params.push(garage_id);
+    }
+    sql += " ORDER BY id ASC";
+    const staff = queryAll(db, sql, params);
     res.json({ success: true, data: staff });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -866,7 +978,7 @@ app.get('/api/staff', async (req, res) => {
 app.post('/api/staff', async (req, res) => {
   try {
     const db = await getDB();
-    const { name, role, phone, email, salary, status, skills, joined_date } = req.body;
+    const { name, role, phone, email, salary, status, skills, joined_date, garage_id } = req.body;
 
     if (!name || !role || !phone) {
       return res.status(400).json({ success: false, error: 'Name, Role and Phone are required' });
@@ -874,10 +986,11 @@ app.post('/api/staff', async (req, res) => {
 
     const today = new Date().toISOString().split('T')[0];
     const sql = `
-      INSERT INTO staff (name, role, phone, email, salary, status, joined_date, skills)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO staff (garage_id, name, role, phone, email, salary, status, joined_date, skills)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
     const id = execute(db, sql, [
+      garage_id || 1,
       name,
       role,
       phone,
@@ -913,7 +1026,15 @@ app.patch('/api/staff/:id/status', async (req, res) => {
 app.get('/api/vendors', async (req, res) => {
   try {
     const db = await getDB();
-    const vendors = queryAll(db, "SELECT * FROM vendors ORDER BY id ASC");
+    const { garage_id } = req.query;
+    let sql = "SELECT * FROM vendors WHERE 1=1";
+    const params = [];
+    if (garage_id && garage_id !== 'all') {
+      sql += " AND garage_id = ?";
+      params.push(garage_id);
+    }
+    sql += " ORDER BY id ASC";
+    const vendors = queryAll(db, sql, params);
     res.json({ success: true, data: vendors });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -923,17 +1044,18 @@ app.get('/api/vendors', async (req, res) => {
 app.post('/api/vendors', async (req, res) => {
   try {
     const db = await getDB();
-    const { company_name, contact_person, phone, email, address, category, gst_number, pending_payment } = req.body;
+    const { company_name, contact_person, phone, email, address, category, gst_number, pending_payment, garage_id } = req.body;
 
     if (!company_name || !contact_person || !phone) {
       return res.status(400).json({ success: false, error: 'Company Name, Contact Person and Phone are required' });
     }
 
     const sql = `
-      INSERT INTO vendors (company_name, contact_person, phone, email, address, category, gst_number, pending_payment)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO vendors (garage_id, company_name, contact_person, phone, email, address, category, gst_number, pending_payment)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
     const id = execute(db, sql, [
+      garage_id || 1,
       company_name,
       contact_person,
       phone,
@@ -996,7 +1118,7 @@ app.get('/api/rate-card', async (req, res) => {
     const params = [];
 
     if (garage_id && garage_id !== 'all') {
-      sql += " AND (garage_id = ? OR garage_id IS NULL)";
+      sql += " AND garage_id = ?";
       params.push(garage_id);
     }
     if (category && category !== 'All') {

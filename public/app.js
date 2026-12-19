@@ -9,6 +9,57 @@ let allInventory = [];
 let allBookings = [];
 let currentUser = null;
 
+function getActiveGarageId() {
+  const urlParams = new URLSearchParams(window.location.search);
+  const urlGarageId = urlParams.get('garage_id');
+  if (currentUser && currentUser.role === 'super_admin') {
+    if (urlGarageId) return parseInt(urlGarageId) || 1;
+    try {
+      const imp = JSON.parse(localStorage.getItem('apex_impersonate_garage') || 'null');
+      if (imp && imp.id) return parseInt(imp.id);
+    } catch (e) {}
+    return 1;
+  }
+  return (currentUser && currentUser.garage_id) ? parseInt(currentUser.garage_id) : 1;
+}
+
+function showAppToast(message, type = 'success') {
+  const banner = document.getElementById('bookingAlertBanner');
+  const msgEl = document.getElementById('bookingAlertMessage');
+  if (!banner || !msgEl) return;
+  msgEl.innerHTML = message;
+  if (type === 'error') {
+    banner.style.borderColor = 'rgba(209, 52, 56, 0.7)';
+    banner.style.color = '#f87171';
+  } else {
+    banner.style.borderColor = '';
+    banner.style.color = '';
+  }
+  banner.classList.add('show');
+  setTimeout(() => banner.classList.remove('show'), 4500);
+}
+
+function initTheme() {
+  const saved = localStorage.getItem('apex_theme') || 'dark';
+  document.documentElement.setAttribute('data-theme', saved);
+  updateThemeButtonUI(saved);
+}
+
+function toggleTheme() {
+  const current = document.documentElement.getAttribute('data-theme') || 'dark';
+  const next = current === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  localStorage.setItem('apex_theme', next);
+  updateThemeButtonUI(next);
+}
+
+function updateThemeButtonUI(theme) {
+  const icon = document.getElementById('themeToggleIcon');
+  const label = document.getElementById('themeToggleLabel');
+  if (icon) icon.innerText = theme === 'light' ? '🌙' : '☀️';
+  if (label) label.innerText = theme === 'light' ? 'Dark Mode' : 'Light Mode';
+}
+
 // Global Garage Profile & Country Tax Configuration
 let currentSettings = {
   garage_id: 1,
@@ -159,6 +210,32 @@ document.addEventListener('DOMContentLoaded', () => {
     superAdminBtn.style.display = 'inline-flex';
   }
 
+  // Initialize Microsoft Fluent Theme (Dark / Light)
+  initTheme();
+
+  // Show Active Garage Context Banner when Super Admin inspects a specific garage
+  const urlParams = new URLSearchParams(window.location.search);
+  const urlGid = urlParams.get('garage_id');
+  if (currentUser && currentUser.role === 'super_admin') {
+    const activeGid = getActiveGarageId();
+    let activeGName = currentUser.garage_name || 'Main Garage';
+    try {
+      const imp = JSON.parse(localStorage.getItem('apex_impersonate_garage') || 'null');
+      if (imp && imp.id == activeGid && imp.name) activeGName = imp.name;
+    } catch (e) {}
+    if (urlGid && !localStorage.getItem('apex_impersonate_garage')) {
+      localStorage.setItem('apex_impersonate_garage', JSON.stringify({ id: activeGid, name: activeGName }));
+    }
+    const ctxBanner = document.getElementById('activeGarageContextBanner');
+    if (ctxBanner) {
+      ctxBanner.style.display = 'flex';
+      const nameEl = document.getElementById('activeGarageBannerName');
+      const idEl = document.getElementById('activeGarageBannerId');
+      if (nameEl) nameEl.innerText = activeGName;
+      if (idEl) idEl.innerText = '#' + activeGid;
+    }
+  }
+
   // Restore saved sidebar collapsed state
   restoreSidebarState();
 
@@ -189,6 +266,7 @@ document.addEventListener('DOMContentLoaded', () => {
 function handleLogout() {
   localStorage.removeItem('apex_user');
   localStorage.removeItem('apex_token');
+  localStorage.removeItem('apex_impersonate_garage');
   window.location.href = 'login.html';
 }
 
@@ -273,7 +351,7 @@ function refreshCurrentTab() {
 // ========================================================
 async function loadDashboardStats() {
   try {
-    const res = await fetch(`${API_BASE}/dashboard/stats`);
+    const res = await fetch(`${API_BASE}/dashboard/stats?garage_id=${getActiveGarageId()}`);
     const data = await res.json();
     if (data.success) {
       const s = data.data;
@@ -305,7 +383,7 @@ let currentDashStatusFilter = 'All';
 async function loadDashboardData() {
   const tbody = document.getElementById('dashTodayTableBody');
   try {
-    const res = await fetch(`${API_BASE}/bookings`);
+    const res = await fetch(`${API_BASE}/bookings?garage_id=${getActiveGarageId()}`);
     const data = await res.json();
     if (data.success) {
       dashAllBookings = data.data || [];
@@ -499,7 +577,7 @@ async function fetchSlotsForDate(date) {
   container.innerHTML = '<span style="font-size: 11px; color: var(--text-dim);">Checking bays...</span>';
 
   try {
-    const res = await fetch(`${API_BASE}/slots/availability?date=${date}`);
+    const res = await fetch(`${API_BASE}/slots/availability?date=${date}&garage_id=${getActiveGarageId()}`);
     const data = await res.json();
     if (data.success) {
       container.innerHTML = '';
@@ -525,6 +603,8 @@ async function fetchSlotsForDate(date) {
             document.querySelectorAll('.slot-chip').forEach(p => p.classList.remove('selected'));
             chip.classList.add('selected');
             document.getElementById('selectedTimeSlot').value = slotInfo.slot;
+            const slotErr = document.getElementById('slotValidationError');
+            if (slotErr) slotErr.style.display = 'none';
             document.getElementById('summaryServiceSlot').innerText = `${date.split('-')[2]}/${date.split('-')[1]} (${slotInfo.slot.split(' - ')[0]})`;
           };
         }
@@ -539,17 +619,23 @@ async function fetchSlotsForDate(date) {
 async function handleCustomerBooking(e) {
   e.preventDefault();
   const timeSlot = document.getElementById('selectedTimeSlot').value;
+  const slotErr = document.getElementById('slotValidationError');
   if (!timeSlot) {
-    alert('Please choose an available bay slot for your service.');
+    if (slotErr) {
+      slotErr.style.display = 'block';
+      slotErr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    showAppToast('⚠️ Please choose an available bay slot for your service.', 'error');
     return;
   }
+  if (slotErr) slotErr.style.display = 'none';
 
   const serviceType = document.getElementById('selectedServiceType').value;
   const custIssueInput = document.getElementById('custIssue');
   const issueDescription = custIssueInput ? custIssueInput.value.trim() : '';
 
   if (serviceType === 'Other' && !issueDescription) {
-    alert('Customer complaint / work needed is mandatory when "Other" is selected.');
+    showAppToast('⚠️ Customer complaint / work needed is mandatory when "Other" is selected.', 'error');
     if (custIssueInput) {
       custIssueInput.focus();
       custIssueInput.style.borderColor = '#ef4444';
@@ -571,12 +657,13 @@ async function handleCustomerBooking(e) {
     customer_email: '',
     reg_number: document.getElementById('custRegNumber').value,
     vehicle_name: document.getElementById('custVehicleName').value,
+    vehicle_type: document.getElementById('custVehicleType')?.value || 'Car',
     service_type: document.getElementById('selectedServiceType').value,
     booking_date: document.getElementById('custBookingDate').value,
     time_slot: timeSlot,
     issue_description: document.getElementById('custIssue').value,
     total_amount: parseFloat(document.getElementById('selectedServiceAmount').value),
-    garage_id: currentUser ? currentUser.garage_id : 1,
+    garage_id: getActiveGarageId(),
     answers_json: {
       pickup: document.getElementById('q_pickup')?.checked || false,
       oilChange: document.getElementById('q_oil')?.checked || false,
@@ -635,12 +722,12 @@ async function handleCustomerBooking(e) {
       setTimeout(() => { banner.classList.remove('show'); }, 6000);
 
     } else {
-      alert('Booking error: ' + result.error);
+      showAppToast('Booking error: ' + result.error, 'error');
     }
   } catch (err) {
     submitBtn.disabled = false;
     submitBtn.innerHTML = originalBtnHtml;
-    alert('Failed to connect to server: ' + err.message);
+    showAppToast('Failed to connect to server: ' + err.message, 'error');
   }
 }
 
@@ -653,10 +740,7 @@ async function loadBookings() {
   const status = document.getElementById('bookingStatusFilter').value;
 
   try {
-    let url = `${API_BASE}/bookings?search=${encodeURIComponent(search)}&status=${encodeURIComponent(status)}`;
-    if (currentUser && currentUser.garage_id && currentUser.role !== 'super_admin') {
-      url += `&garage_id=${currentUser.garage_id}`;
-    }
+    let url = `${API_BASE}/bookings?search=${encodeURIComponent(search)}&status=${encodeURIComponent(status)}&garage_id=${getActiveGarageId()}`;
     const res = await fetch(url);
     const data = await res.json();
     if (data.success) {
@@ -906,7 +990,7 @@ function addExtraBillItem() {
   const itemPrice = parseFloat(priceInput.value);
 
   if (!itemName || isNaN(itemPrice) || itemPrice <= 0) {
-    alert('Please enter a valid item/part name and price');
+    showAppToast('Please enter a valid item/part name and price', 'error');
     return;
   }
 
@@ -1152,7 +1236,7 @@ async function confirmPaymentAndComplete() {
   } catch (err) {
     submitBtn.disabled = false;
     submitBtn.innerHTML = `✓ Settle & Complete Job (${bill.currSym}${bill.grandTotal.toFixed(2)})`;
-    alert('Failed to settle payment: ' + err.message);
+    showAppToast('Failed to settle payment: ' + err.message, 'error');
   }
 }
 
@@ -1190,7 +1274,7 @@ async function updateBookingStatus(id, newStatus, additionalNotes) {
       loadDashboardStats();
     }
   } catch (err) {
-    alert('Failed to update status');
+    showAppToast('Failed to update status', 'error');
   }
 }
 
@@ -1212,7 +1296,7 @@ async function submitReschedule() {
   const reason = document.getElementById('rescheduleReason').value;
 
   if (!newDate) {
-    alert('Please pick a new date');
+    showAppToast('Please pick a new date', 'error');
     return;
   }
 
@@ -1228,7 +1312,7 @@ async function submitReschedule() {
       loadBookings();
     }
   } catch (err) {
-    alert('Reschedule error');
+    showAppToast('Reschedule error', 'error');
   }
 }
 
@@ -1258,7 +1342,7 @@ async function openBookingDetails(bookingId) {
     }
 
     if (!booking) {
-      alert('Booking record not found.');
+      showAppToast('Booking record not found.', 'error');
       return;
     }
 
@@ -1293,6 +1377,8 @@ async function openBookingDetails(bookingId) {
     if (custEmail) custEmail.value = booking.customer_email || '';
 
     // Editable Vehicle Details
+    const vType = document.getElementById('editDetailVehicleType');
+    if (vType) vType.value = booking.vehicle_type || 'Car';
     const vName = document.getElementById('editDetailVehicleName');
     if (vName) vName.value = booking.vehicle_name || '';
     const regPlate = document.getElementById('editDetailRegPlate');
@@ -1402,7 +1488,7 @@ async function openBookingDetails(bookingId) {
 
   } catch (err) {
     console.error('Error opening booking details:', err);
-    alert('Unable to load booking details');
+    showAppToast('Unable to load booking details', 'error');
   }
 }
 
@@ -1486,6 +1572,7 @@ async function saveBookingEdits() {
   const customer_name = document.getElementById('editDetailCustomerName')?.value.trim();
   const customer_phone = document.getElementById('editDetailCustomerPhone')?.value.trim();
   const customer_email = document.getElementById('editDetailCustomerEmail')?.value.trim();
+  const vehicle_type = document.getElementById('editDetailVehicleType')?.value || 'Car';
   const vehicle_name = document.getElementById('editDetailVehicleName')?.value.trim();
   const reg_number = document.getElementById('editDetailRegPlate')?.value.trim().toUpperCase();
   const service_type = document.getElementById('editDetailServicePackage')?.value;
@@ -1503,19 +1590,19 @@ async function saveBookingEdits() {
   }
 
   if (!customer_name) {
-    alert('Please enter a customer name.');
+    showAppToast('Please enter a customer name.', 'error');
     return;
   }
   if (!customer_phone) {
-    alert('Please enter a customer phone number.');
+    showAppToast('Please enter a customer phone number.', 'error');
     return;
   }
   if (!reg_number) {
-    alert('Please enter a vehicle registration plate.');
+    showAppToast('Please enter a vehicle registration plate.', 'error');
     return;
   }
   if (!booking_date) {
-    alert('Please select a bay appointment date.');
+    showAppToast('Please select a bay appointment date.', 'error');
     return;
   }
 
@@ -1535,6 +1622,7 @@ async function saveBookingEdits() {
     customer_phone,
     customer_email,
     vehicle_name,
+    vehicle_type,
     reg_number,
     service_type,
     booking_date,
@@ -1601,7 +1689,7 @@ async function saveBookingEdits() {
   } catch (err) {
     if (topBtn) { topBtn.disabled = false; topBtn.innerHTML = originalTopText; }
     if (bottomBtn) { bottomBtn.disabled = false; bottomBtn.innerHTML = originalBottomText; }
-    alert('Failed to connect to server: ' + err.message);
+    showAppToast('Failed to connect to server: ' + err.message, 'error');
   }
 }
 
@@ -1701,7 +1789,7 @@ async function loadInventory(lowStockOnly = false) {
   const search = document.getElementById('invSearchInput').value;
 
   try {
-    const url = `${API_BASE}/inventory?search=${encodeURIComponent(search)}${lowStockOnly ? '&low_stock=true' : ''}`;
+    const url = `${API_BASE}/inventory?garage_id=${getActiveGarageId()}&search=${encodeURIComponent(search)}${lowStockOnly ? '&low_stock=true' : ''}`;
     const res = await fetch(url);
     const data = await res.json();
     if (data.success) {
@@ -1763,7 +1851,7 @@ async function adjustStock(id, changeQty) {
       loadInventory();
     }
   } catch (err) {
-    alert('Failed to update stock');
+    showAppToast('Failed to update stock', 'error');
   }
 }
 
@@ -1774,9 +1862,10 @@ function openAddPartModal() {
 async function submitNewPart(e) {
   e.preventDefault();
   const payload = {
+    garage_id: getActiveGarageId(),
     sku: document.getElementById('partSku').value,
     part_name: document.getElementById('partName').value,
-    category: document.getElementById('partCategory').value,
+    category: resolveSelectValue('partCategory', 'partCustomCategoryInput'),
     stock_qty: parseInt(document.getElementById('partStock').value),
     min_threshold: parseInt(document.getElementById('partMin').value),
     unit_cost: parseFloat(document.getElementById('partCost').value),
@@ -1796,10 +1885,10 @@ async function submitNewPart(e) {
       document.getElementById('addPartForm').reset();
       loadInventory();
     } else {
-      alert('Error: ' + data.error);
+      showAppToast('Error: ' + data.error, 'error');
     }
   } catch (err) {
-    alert('Server error');
+    showAppToast('Server error', 'error');
   }
 }
 
@@ -1811,7 +1900,7 @@ async function loadExpenses() {
   const cat = document.getElementById('expenseCategoryFilter').value;
 
   try {
-    const res = await fetch(`${API_BASE}/expenses?category=${encodeURIComponent(cat)}`);
+    const res = await fetch(`${API_BASE}/expenses?garage_id=${getActiveGarageId()}&category=${encodeURIComponent(cat)}`);
     const data = await res.json();
     if (data.success) {
       renderExpensesTable(data.data);
@@ -1899,7 +1988,7 @@ async function openAddExpenseModal() {
   if (select) {
     select.innerHTML = '<option value="">-- Choose Vendor / Supplier --</option>';
     try {
-      const res = await fetch(`${API_BASE}/vendors`);
+      const res = await fetch(`${API_BASE}/vendors?garage_id=${getActiveGarageId()}`);
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
         data.data.forEach(v => {
@@ -1932,6 +2021,7 @@ async function submitNewExpense(e) {
   }
 
   const payload = {
+    garage_id: getActiveGarageId(),
     title: document.getElementById('expTitle').value,
     category: document.getElementById('expCategory').value,
     amount: parseFloat(document.getElementById('expAmount').value),
@@ -1955,10 +2045,10 @@ async function submitNewExpense(e) {
       toggleExpenseVendorDropdown(false);
       loadExpenses();
     } else {
-      alert(data.error || 'Failed to record expense');
+      showAppToast(data.error || 'Failed to record expense', 'error');
     }
   } catch (err) {
-    alert('Expense recording error');
+    showAppToast('Expense recording error', 'error');
   }
 }
 
@@ -1968,7 +2058,7 @@ async function submitNewExpense(e) {
 async function loadStaff() {
   const tbody = document.getElementById('staffTableBody');
   try {
-    const res = await fetch(`${API_BASE}/staff`);
+    const res = await fetch(`${API_BASE}/staff?garage_id=${getActiveGarageId()}`);
     const data = await res.json();
     if (data.success) {
       renderStaffTable(data.data);
@@ -2015,8 +2105,9 @@ function openAddStaffModal() {
 async function submitNewStaff(e) {
   e.preventDefault();
   const payload = {
+    garage_id: getActiveGarageId(),
     name: document.getElementById('staffName').value,
-    role: document.getElementById('staffRole').value,
+    role: resolveSelectValue('staffRole', 'staffCustomRoleInput'),
     phone: document.getElementById('staffPhone').value,
     salary: parseFloat(document.getElementById('staffSalary').value) || 0,
     skills: document.getElementById('staffSkills').value
@@ -2035,7 +2126,7 @@ async function submitNewStaff(e) {
       loadStaff();
     }
   } catch (err) {
-    alert('Staff creation error');
+    showAppToast('Staff creation error', 'error');
   }
 }
 
@@ -2090,6 +2181,7 @@ function openAddVendorModal() {
 async function submitNewVendor(e) {
   e.preventDefault();
   const payload = {
+    garage_id: getActiveGarageId(),
     company_name: document.getElementById('vendorCompany').value,
     contact_person: document.getElementById('vendorContact').value,
     phone: document.getElementById('vendorPhone').value,
@@ -2113,7 +2205,7 @@ async function submitNewVendor(e) {
       loadDashboardStats();
     }
   } catch (err) {
-    alert('Vendor creation error');
+    showAppToast('Vendor creation error', 'error');
   }
 }
 
@@ -2160,10 +2252,10 @@ async function submitEditVendor(e) {
       loadVendors();
       loadDashboardStats();
     } else {
-      alert('Update error: ' + data.error);
+      showAppToast('Update error: ' + data.error, 'error');
     }
   } catch (err) {
-    alert('Server error updating vendor');
+    showAppToast('Server error updating vendor', 'error');
   }
 }
 
@@ -2178,7 +2270,7 @@ async function loadRateCard() {
   if (!tbody) return;
 
   try {
-    const res = await fetch(`${API_BASE}/rate-card`);
+    const res = await fetch(`${API_BASE}/rate-card?garage_id=${getActiveGarageId()}`);
     const result = await res.json();
     if (result.success) {
       allRateCardItems = result.data || [];
@@ -2353,11 +2445,11 @@ async function submitRateCardForm(e) {
   const id = document.getElementById('rcItemId').value;
   const payload = {
     service_name: document.getElementById('rcServiceName').value.trim(),
-    category: document.getElementById('rcCategory').value,
-    base_price: parseFloat(document.getElementById('rcBasePrice').value),
+    category: resolveSelectValue('rcCategory', 'rcCustomCategoryInput'),
+    base_price: parseFloat(document.getElementById('rcBasePrice').value) || 0,
     estimated_time_mins: parseInt(document.getElementById('rcTimeMins').value) || 60,
     description: document.getElementById('rcDescription').value.trim(),
-    garage_id: currentUser ? currentUser.garage_id : 1
+    garage_id: getActiveGarageId()
   };
 
   try {
@@ -2389,7 +2481,7 @@ async function submitRateCardForm(e) {
       alert('Error saving rate card: ' + (result.error || 'Unknown error'));
     }
   } catch (err) {
-    alert('Failed to connect to server: ' + err.message);
+    showAppToast('Failed to connect to server: ' + err.message, 'error');
   }
 }
 
@@ -2402,7 +2494,7 @@ async function deleteRateCardItem(id, name) {
         loadRateCard();
       }
     } catch (err) {
-      alert('Failed to delete item');
+      showAppToast('Failed to delete item', 'error');
     }
   }
 }
@@ -2413,7 +2505,7 @@ async function deleteRateCardItem(id, name) {
 
 async function loadSettings() {
   try {
-    const garageId = currentUser ? currentUser.garage_id : 1;
+    const garageId = getActiveGarageId();
     const res = await fetch(`${API_BASE}/settings?garage_id=${garageId}`);
     const data = await res.json();
     if (data.success && data.settings) {
@@ -2565,7 +2657,7 @@ function updateSettingsLivePreview() {
 
 async function saveGarageSettings() {
   const payload = {
-    garage_id: currentUser ? currentUser.garage_id : 1,
+    garage_id: getActiveGarageId(),
     country: document.getElementById('cfgCountry')?.value || 'India',
     garage_name: document.getElementById('cfgGarageName')?.value.trim() || 'Apex Performance AutoCare',
     tagline: document.getElementById('cfgTagline')?.value.trim() || '',
@@ -2630,7 +2722,7 @@ async function saveGarageSettings() {
   } catch (err) {
     if (btnTop) btnTop.disabled = false;
     if (btnBottom) btnBottom.disabled = false;
-    alert('Failed to save settings: ' + err.message);
+    showAppToast('Failed to save settings: ' + err.message, 'error');
   }
 }
 
@@ -2712,11 +2804,11 @@ function submitAddJobExtraItem() {
   const price = parseFloat(document.getElementById('inputJobExtraPrice')?.value);
 
   if (!name) {
-    alert('Please enter an item or service name.');
+    showAppToast('Please enter an item or service name.', 'error');
     return;
   }
   if (isNaN(price) || price < 0) {
-    alert('Please enter a valid unit rate/price.');
+    showAppToast('Please enter a valid unit rate/price.', 'error');
     return;
   }
 
@@ -2865,4 +2957,95 @@ async function proceedToBillSettlementFromJobCard() {
   
   // Trigger payment & bill settlement flow
   handleStatusDropdownChange({ value: 'Completed' }, activeViewBooking.id);
+}
+
+
+// ========================================================
+// CUSTOM CATEGORY & ROLE SELECT HELPERS
+// ========================================================
+function toggleCustomSelectField(selectId, wrapId) {
+  const sel = document.getElementById(selectId);
+  const wrap = document.getElementById(wrapId);
+  if (!sel || !wrap) return;
+  wrap.style.display = sel.value === '__custom__' ? 'block' : 'none';
+}
+
+function resolveSelectValue(selectId, customInputId) {
+  const sel = document.getElementById(selectId);
+  if (!sel) return '';
+  if (sel.value === '__custom__') {
+    const customInput = document.getElementById(customInputId);
+    const val = customInput ? customInput.value.trim() : '';
+    if (val) {
+      // Dynamically add the new option to the select so it's immediately reusable
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.text = val;
+      sel.insertBefore(opt, sel.lastElementChild);
+      sel.value = val;
+      return val;
+    }
+    return 'General';
+  }
+  return sel.value;
+}
+
+// ========================================================
+// USER PROFILE VIEW & UPDATE
+// ========================================================
+function openProfileModal() {
+  if (!currentUser) return;
+  document.getElementById('profileFullName').value = currentUser.name || '';
+  document.getElementById('profileEmail').value = currentUser.email || '';
+  document.getElementById('profilePhone').value = currentUser.phone || '';
+  document.getElementById('profileGarageName').value = currentUser.garage_name || 'Main Garage';
+  document.getElementById('profileRoleBadge').innerText = currentUser.role === 'super_admin' ? 'Super Admin' : (currentUser.role || 'Manager');
+  document.getElementById('profileCurrentPassword').value = '';
+  document.getElementById('profileNewPassword').value = '';
+  document.getElementById('userProfileModal').classList.add('open');
+}
+
+async function saveUserProfile(e) {
+  e.preventDefault();
+  if (!currentUser) return;
+  const btn = document.getElementById('saveProfileBtn');
+  const orig = btn.innerText;
+  btn.disabled = true;
+  btn.innerText = 'Saving...';
+
+  const payload = {
+    user_id: currentUser.id,
+    name: document.getElementById('profileFullName').value.trim(),
+    phone: document.getElementById('profilePhone').value.trim(),
+    current_password: document.getElementById('profileCurrentPassword').value,
+    new_password: document.getElementById('profileNewPassword').value
+  };
+
+  try {
+    const res = await fetch(`${API_BASE}/auth/profile`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    btn.disabled = false;
+    btn.innerText = orig;
+
+    if (data.success && data.user) {
+      currentUser = data.user;
+      localStorage.setItem('apex_user', JSON.stringify(data.user));
+      const userNameEl = document.getElementById('sidebarUserName');
+      if (userNameEl) userNameEl.innerText = data.user.name;
+      const userAvatarEl = document.getElementById('sidebarUserAvatar');
+      if (userAvatarEl && data.user.name) userAvatarEl.innerText = data.user.name.charAt(0).toUpperCase();
+      closeModal('userProfileModal');
+      showAppToast('✅ <strong>Profile Updated!</strong> Your account details have been saved.');
+    } else {
+      showAppToast('⚠️ ' + (data.error || 'Failed to update profile'), 'error');
+    }
+  } catch (err) {
+    btn.disabled = false;
+    btn.innerText = orig;
+    showAppToast('⚠️ Server error updating profile', 'error');
+  }
 }
