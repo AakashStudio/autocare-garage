@@ -1279,8 +1279,8 @@ body.sidebar-collapsed .sidebar-user-card button {
   color: var(--text-main);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  width: 92%;
-  max-width: 500px;
+  width: min(900px, 94vw);
+  max-width: 900px;
   max-height: 90vh;
   display: flex;
   flex-direction: column;
@@ -1295,8 +1295,8 @@ body.sidebar-collapsed .sidebar-user-card button {
 }
 
 .modal-box.large-modal {
-  max-width: 640px;
-  width: 95%;
+  max-width: 960px;
+  width: min(960px, 95vw);
 }
 
 /* Full Page Job Card Form View */
@@ -1529,8 +1529,8 @@ body.sidebar-collapsed .sidebar-user-card button {
    MODERN TACTILE POS PAYMENT SYSTEM STYLES
    ======================================================== */
 .payment-modal-box {
-  max-width: 600px;
-  width: 95%;
+  max-width: 900px;
+  width: min(900px, 94vw);
   max-height: 92vh;
   display: flex;
   flex-direction: column;
