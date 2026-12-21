@@ -589,15 +589,38 @@ body.sidebar-collapsed .sidebar-user-card button {
 
 .input-field {
   width: 100%;
-  padding: 8px 12px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0 12px;
   background: var(--bg-input);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   color: var(--text-main);
   font-family: var(--font-main);
-  font-size: 12.5px;
+  font-size: 13px;
   outline: none;
+  box-sizing: border-box;
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+select.input-field {
+  height: 38px !important;
+  min-height: 38px !important;
+  padding: 0 30px 0 12px !important;
+  line-height: 36px;
+}
+
+input.input-field:not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+  height: 38px !important;
+  min-height: 38px !important;
+  padding: 0 12px !important;
+}
+
+textarea.input-field {
+  height: auto !important;
+  min-height: 76px;
+  padding: 10px 12px !important;
+  line-height: 1.5;
 }
 
 .input-field:focus {
@@ -1910,35 +1933,68 @@ button svg {
   flex-shrink: 0;
 }
 
-/* Dark Mode: All button text & icons must be crisp White (#FFFFFF) */
-:root:not([data-theme="light"]) button,
+/* Dark Mode: All action button text & icons must be crisp White (#FFFFFF) — excluding .filter-pill tabs */
+:root:not([data-theme="light"]) button:not(.filter-pill),
 :root:not([data-theme="light"]) .btn-neo,
 :root:not([data-theme="light"]) .btn-neo-primary,
 :root:not([data-theme="light"]) .btn-neo-secondary,
 :root:not([data-theme="light"]) .btn-glow,
-:root:not([data-theme="light"]) .filter-pill,
 :root:not([data-theme="light"]) .sidebar-action-row,
 :root:not([data-theme="light"]) .btn-preset-chip {
   color: #FFFFFF !important;
 }
 
-:root:not([data-theme="light"]) button *,
+:root:not([data-theme="light"]) button:not(.filter-pill) *,
 :root:not([data-theme="light"]) .btn-neo *,
-:root:not([data-theme="light"]) .filter-pill *,
 :root:not([data-theme="light"]) .sidebar-action-row * {
   color: #FFFFFF !important;
 }
 
-:root:not([data-theme="light"]) button svg,
+:root:not([data-theme="light"]) button:not(.filter-pill) svg,
 :root:not([data-theme="light"]) .btn-neo svg,
-:root:not([data-theme="light"]) .filter-pill svg,
 :root:not([data-theme="light"]) .sidebar-action-row svg {
   stroke: #FFFFFF !important;
 }
 
-:root:not([data-theme="light"]) button svg[fill="currentColor"],
+:root:not([data-theme="light"]) button:not(.filter-pill) svg[fill="currentColor"],
 :root:not([data-theme="light"]) .btn-neo svg[fill="currentColor"] {
   fill: #FFFFFF !important;
+}
+
+/* Proper Clean Underline Tabs (.filter-pill / .neo-tab-item) */
+.filter-pill {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 2px solid transparent !important;
+  border-radius: 0 !important;
+  padding: 10px 14px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: var(--text-dim) !important;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  box-shadow: none !important;
+}
+
+.filter-pill:hover {
+  color: var(--text-main) !important;
+  background: var(--bg-subtle) !important;
+}
+
+.filter-pill.active {
+  color: var(--primary) !important;
+  border-bottom-color: var(--primary) !important;
+  font-weight: 700 !important;
+  background: transparent !important;
+}
+
+:root:not([data-theme="light"]) .filter-pill.active {
+  color: var(--accent-cyan) !important;
+  border-bottom-color: var(--accent-cyan) !important;
 }
 
 .btn-neo-primary {

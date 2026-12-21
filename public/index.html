@@ -676,7 +676,7 @@
           <div style="background: rgba(212, 175, 55, 0.08); border: 1px solid rgba(212, 175, 55, 0.35); border-radius: 10px; padding: 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;">
             <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
               <label style="font-size: 13px; font-weight: 700; color: #fff;">Change Status:</label>
-              <select id="detailStatusSelect" class="input-field" style="width: auto; padding: 7px 12px; font-size: 13px; font-weight: 600;">
+              <select id="detailStatusSelect" class="input-field" style="width: auto; font-weight: 600;">
                 <option value="Confirmed">Confirmed</option>
                 <option value="In-Progress">In-Progress</option>
                 <option value="Completed">Completed (Payment)</option>
@@ -742,9 +742,9 @@
         </div>
       </div>
 
-      <!-- Filters & Search Toolbar -->
-      <div class="filter-bar" style="display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap;">
-        <div style="display: flex; gap: 8px; flex-wrap: wrap;" id="rateCardCategoryFilter">
+      <!-- Category Tabs & Search Toolbar -->
+      <div class="filter-bar" style="display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 16px; border-bottom: 1px solid var(--border-subtle); flex-wrap: wrap;">
+        <div style="display: flex; gap: 4px; flex-wrap: wrap;" id="rateCardCategoryFilter">
           <button class="filter-pill active" onclick="filterRateCardCategory('All', this)">All Services</button>
           <button class="filter-pill" onclick="filterRateCardCategory('Cleaning & Wash', this)">🧼 Wash & Vacuum</button>
           <button class="filter-pill" onclick="filterRateCardCategory('Fluids & Lubricants', this)">🛢️ Oil & Fluids</button>
@@ -754,8 +754,8 @@
           <button class="filter-pill" onclick="filterRateCardCategory('AC & Electrical', this)">❄️ AC & Electrical</button>
         </div>
 
-        <div style="display: flex; gap: 8px; align-items: center;">
-          <input type="text" id="rcSearchInput" class="input-field" placeholder="Search rate card..." style="padding: 6px 12px; font-size: 12px; width: 220px;" oninput="debounceRateCardSearch()">
+        <div style="display: flex; gap: 8px; align-items: center; padding-bottom: 6px;">
+          <input type="text" id="rcSearchInput" class="input-field" placeholder="Search rate card..." style="width: 220px;" oninput="debounceRateCardSearch()">
         </div>
       </div>
 
@@ -802,14 +802,14 @@
       </div>
 
       <!-- Sub-Tabs for Inventory: Components, Categories, Companies -->
-      <div style="display: flex; gap: 10px; margin-bottom: 18px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 10px; flex-wrap: wrap;">
-        <button id="btnInvSubTab_stock" class="filter-pill active" onclick="switchInventorySubTab('stock')" style="font-size: 13px; font-weight: 700; padding: 7px 16px;">
+      <div style="display: flex; gap: 6px; margin-bottom: 18px; border-bottom: 1px solid var(--border-subtle); flex-wrap: wrap;">
+        <button id="btnInvSubTab_stock" class="filter-pill active" onclick="switchInventorySubTab('stock')">
           📦 Components & Stock
         </button>
-        <button id="btnInvSubTab_categories" class="filter-pill" onclick="switchInventorySubTab('categories')" style="font-size: 13px; font-weight: 700; padding: 7px 16px;">
+        <button id="btnInvSubTab_categories" class="filter-pill" onclick="switchInventorySubTab('categories')">
           🏷️ Categories
         </button>
-        <button id="btnInvSubTab_companies" class="filter-pill" onclick="switchInventorySubTab('companies')" style="font-size: 13px; font-weight: 700; padding: 7px 16px;">
+        <button id="btnInvSubTab_companies" class="filter-pill" onclick="switchInventorySubTab('companies')">
           🏢 Companies / Vendors
         </button>
       </div>
@@ -820,10 +820,10 @@
           <div class="neo-table-header">
             <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
               <button class="btn-neo btn-neo-secondary btn-neo-sm" onclick="filterLowStock()">Show Low Stock Only</button>
-              <select id="invCategoryFilter" class="input-field" style="width: 175px; padding: 4px 10px;" onchange="loadInventory()">
+              <select id="invCategoryFilter" class="input-field" style="width: 185px;" onchange="loadInventory()">
                 <option value="All">All Categories</option>
               </select>
-              <input type="text" id="invSearchInput" class="input-field" style="width: 200px; padding: 4px 10px;" placeholder="Filter SKU, part..." oninput="loadInventory()">
+              <input type="text" id="invSearchInput" class="input-field" style="width: 220px;" placeholder="Filter SKU, part..." oninput="loadInventory()">
             </div>
           </div>
           <div style="overflow-x: auto;">
@@ -926,7 +926,7 @@
         <div class="neo-table-card">
           <div class="neo-table-header">
             <span style="font-size: 13px; font-weight: 700; color: #fff;">Expense Ledger</span>
-            <select id="expenseCategoryFilter" class="input-field" style="width: 140px; padding: 4px 8px;" onchange="loadExpenses()">
+            <select id="expenseCategoryFilter" class="input-field" style="width: 175px;" onchange="loadExpenses()">
               <option value="All">All Categories</option>
               <option value="Rent">Workshop Rent</option>
               <option value="Electricity">Electricity</option>
@@ -1064,11 +1064,11 @@
       </div>
 
       <!-- Sub-Tabs Navigation for Settings & Charges -->
-      <div style="display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 12px;">
-        <button id="btnSettingsSubTab_profile" class="filter-pill active" onclick="switchSettingsSubTab('profile')" style="font-size: 13px; font-weight: 700; padding: 8px 18px; display: flex; align-items: center; gap: 6px;">
+      <div style="display: flex; gap: 6px; margin-bottom: 20px; border-bottom: 1px solid var(--border-subtle);">
+        <button id="btnSettingsSubTab_profile" class="filter-pill active" onclick="switchSettingsSubTab('profile')">
           <span>⚙️ Garage Profile & Tax Engine</span>
         </button>
-        <button id="btnSettingsSubTab_charges" class="filter-pill" onclick="switchSettingsSubTab('charges')" style="font-size: 13px; font-weight: 700; padding: 8px 18px; display: flex; align-items: center; gap: 6px;">
+        <button id="btnSettingsSubTab_charges" class="filter-pill" onclick="switchSettingsSubTab('charges')">
           <span>💰 Service Rates & Master Charges</span>
         </button>
       </div>
@@ -1118,7 +1118,7 @@
 
             <div style="margin-bottom: 16px;">
               <label class="input-label" style="font-size: 12px; color: #fbbf24;">Select Country (Auto-loads Tax Type, Rate & Currency) *</label>
-              <select id="cfgCountry" class="input-field" onchange="handleCountryChange(this.value)" style="font-size: 13.5px; font-weight: 700; color: #fff; background: rgba(0,0,0,0.4); padding: 10px 12px; border: 1px solid rgba(212, 175, 55, 0.5);">
+              <select id="cfgCountry" class="input-field" onchange="handleCountryChange(this.value)" style="font-weight: 700;">
                 <option value="India">🇮🇳 India (GST 18% • ₹ INR • GSTIN)</option>
                 <option value="United Arab Emirates">🇦🇪 United Arab Emirates (VAT 5% • AED • TRN)</option>
                 <option value="Saudi Arabia">🇸🇦 Saudi Arabia (VAT 15% • SAR • VAT No)</option>
@@ -1349,9 +1349,9 @@
           </div>
         </div>
 
-        <!-- Filters & Search Toolbar -->
-        <div class="filter-bar" style="display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap;">
-          <div style="display: flex; gap: 8px; flex-wrap: wrap;" id="settingsRateCardCategoryFilter">
+        <!-- Category Tabs & Search Toolbar -->
+        <div class="filter-bar" style="display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 16px; border-bottom: 1px solid var(--border-subtle); flex-wrap: wrap;">
+          <div style="display: flex; gap: 4px; flex-wrap: wrap;" id="settingsRateCardCategoryFilter">
             <button class="filter-pill active" onclick="filterSettingsRateCardCategory('All', this)">All Services</button>
             <button class="filter-pill" onclick="filterSettingsRateCardCategory('Cleaning & Wash', this)">🧼 Wash & Vacuum</button>
             <button class="filter-pill" onclick="filterSettingsRateCardCategory('Fluids & Lubricants', this)">🛢️ Oil & Fluids</button>
@@ -1361,8 +1361,8 @@
             <button class="filter-pill" onclick="filterSettingsRateCardCategory('AC & Electrical', this)">❄️ AC & Electrical</button>
           </div>
 
-          <div style="display: flex; gap: 8px; align-items: center;">
-            <input type="text" id="settingsRcSearchInput" class="input-field" placeholder="Search service charges..." style="padding: 6px 12px; font-size: 12px; width: 230px;" oninput="debounceSettingsRateCardSearch()">
+          <div style="display: flex; gap: 8px; align-items: center; padding-bottom: 6px;">
+            <input type="text" id="settingsRcSearchInput" class="input-field" placeholder="Search service charges..." style="width: 230px;" oninput="debounceSettingsRateCardSearch()">
           </div>
         </div>
 
