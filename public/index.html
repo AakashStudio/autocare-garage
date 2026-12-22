@@ -68,6 +68,10 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
           <span class="nav-label">Bookings & Bays</span>
         </button>
+        <button class="nav-tab-pill" onclick="switchTab('admin-transactions')" title="All Transactions & Bills">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg>
+          <span class="nav-label">All Transactions</span>
+        </button>
         <button class="nav-tab-pill" onclick="switchTab('admin-ratecard')" title="Rate Card & Pricing">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"></path><line x1="12" y1="6" x2="12" y2="8"></line><line x1="12" y1="16" x2="12" y2="18"></line></svg>
           <span class="nav-label">Rate Card & Pricing</span>
@@ -377,6 +381,93 @@
             </thead>
             <tbody id="bookingsTableBody">
               <tr><td colspan="8" style="text-align: center; padding: 20px; color: var(--text-dim);">Loading bookings...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================
+         TAB 2.1: ALL TRANSACTIONS & MAPPED BILLS
+         ======================================================== -->
+    <section id="tab-admin-transactions" class="tab-content" style="display: none;">
+      <div class="header-strip">
+        <div>
+          <h1 class="page-headline">💳 All Transactions & Mapped Bills</h1>
+          <p class="page-subhead">Track all settled booking payments, direct created bills, CSV imports, and uploaded single bills.</p>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+          <button class="btn-neo btn-neo-primary" onclick="openCreateBillModal()">+ Create a Bill</button>
+          <button class="btn-neo btn-neo-secondary" onclick="openUploadCsvModal()">📄 Upload CSV File</button>
+          <button class="btn-neo btn-neo-secondary" onclick="openUploadSingleBillModal()">📎 Upload Single Bill</button>
+        </div>
+      </div>
+
+      <!-- KPI Strip -->
+      <div class="stat-strip" style="grid-template-columns: repeat(4, 1fr); margin-bottom: 18px;">
+        <div class="stat-box green">
+          <div class="stat-lbl">Total Paid Collected</div>
+          <div class="stat-num" id="txnTotalCollected">₹0.00</div>
+          <div class="stat-sub">All settled & billed entries</div>
+        </div>
+        <div class="stat-box blue">
+          <div class="stat-lbl">Total Transactions</div>
+          <div class="stat-num" id="txnTotalCount">0</div>
+          <div class="stat-sub">Recorded ledger entries</div>
+        </div>
+        <div class="stat-box gold">
+          <div class="stat-lbl">Booking Invoices</div>
+          <div class="stat-num" id="txnBookingCount">0</div>
+          <div class="stat-sub">Mapped to Job Cards</div>
+        </div>
+        <div class="stat-box red">
+          <div class="stat-lbl">Direct & Uploaded Bills</div>
+          <div class="stat-num" id="txnDirectCount">0</div>
+          <div class="stat-sub">Created, CSV & Single Uploads</div>
+        </div>
+      </div>
+
+      <!-- Filter & Search Bar -->
+      <div class="neo-table-card">
+        <div class="neo-table-header" style="flex-wrap: wrap; gap: 10px;">
+          <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+            <input type="text" id="txnSearchInput" class="input-field" placeholder="Search Txn ID, Bill #, Booking #, Customer..." style="width: 260px;" oninput="loadTransactions()">
+            <select id="txnMethodFilter" class="input-field" style="width: 155px;" onchange="loadTransactions()">
+              <option value="All">All Methods</option>
+              <option value="Cash">Cash</option>
+              <option value="Card">Card</option>
+              <option value="UPI">UPI</option>
+              <option value="Fleet">Fleet</option>
+              <option value="Bank Transfer">Bank Transfer</option>
+            </select>
+            <select id="txnSourceFilter" class="input-field" style="width: 185px;" onchange="loadTransactions()">
+              <option value="All">All Sources</option>
+              <option value="Booking Settlement">Booking Settlement</option>
+              <option value="Direct Bill">Direct Bill</option>
+              <option value="CSV Import">CSV Import</option>
+              <option value="Uploaded Bill">Uploaded Bill</option>
+            </select>
+          </div>
+          <span style="font-size: 11px; color: var(--text-dim); font-family: var(--font-mono);">REAL-TIME PAYMENT LEDGER</span>
+        </div>
+        <div style="overflow-x: auto;">
+          <table class="neo-table">
+            <thead>
+              <tr>
+                <th>Txn ID</th>
+                <th>Bill / Invoice #</th>
+                <th>Mapped Booking</th>
+                <th>Customer & Vehicle</th>
+                <th>Description / Items</th>
+                <th>Method</th>
+                <th>Source</th>
+                <th>Amount</th>
+                <th>Date</th>
+                <th>Bill File</th>
+              </tr>
+            </thead>
+            <tbody id="transactionsTableBody">
+              <tr><td colspan="10" style="text-align: center; padding: 20px; color: var(--text-dim);">Loading transactions...</td></tr>
             </tbody>
           </table>
         </div>
@@ -2461,6 +2552,197 @@
           </div>
         </form>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CREATE A BILL (DIRECT OR MAPPED TO BOOKING) -->
+  <div id="createBillModal" class="modal-overlay">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span style="font-size: 14px; font-weight: 700;">💳 Create a Bill & Record Transaction</span>
+        <button onclick="closeModal('createBillModal')" style="border:none;background:none;color:var(--text-dim);cursor:pointer;font-size:18px;">&times;</button>
+      </div>
+      <div class="modal-content" style="padding: 18px;">
+        <form id="createBillForm" onsubmit="submitCreateBill(event)">
+          <div class="grid-2col" style="margin-bottom: 12px;">
+            <div class="input-container">
+              <label class="input-label">Map to Existing Booking (Optional)</label>
+              <select id="billBookingSelect" class="input-field" onchange="onBillBookingSelected(this.value)">
+                <option value="">-- Standalone / Walk-in Bill --</option>
+              </select>
+            </div>
+            <div class="input-container">
+              <label class="input-label">Bill / Invoice Number</label>
+              <input type="text" id="billInvoiceNum" class="input-field" placeholder="Auto-generated if blank">
+            </div>
+          </div>
+
+          <div class="grid-2col" style="margin-bottom: 12px;">
+            <div class="input-container">
+              <label class="input-label">Customer Name *</label>
+              <input type="text" id="billCustomerName" class="input-field" placeholder="e.g. Amit Verma" required>
+            </div>
+            <div class="input-container">
+              <label class="input-label">Customer Phone</label>
+              <input type="tel" id="billCustomerPhone" class="input-field" placeholder="e.g. 9876543210">
+            </div>
+          </div>
+
+          <div class="grid-2col" style="margin-bottom: 12px;">
+            <div class="input-container">
+              <label class="input-label">Vehicle Details</label>
+              <input type="text" id="billVehicleInfo" class="input-field" placeholder="e.g. Swift • DL-01-AB-1234">
+            </div>
+            <div class="input-container">
+              <label class="input-label">Payment Method *</label>
+              <select id="billPaymentMethod" class="input-field" required>
+                <option value="Cash">Cash</option>
+                <option value="UPI">UPI</option>
+                <option value="Card">Card</option>
+                <option value="Bank Transfer">Bank Transfer</option>
+                <option value="Fleet">Fleet</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid-2col" style="margin-bottom: 14px;">
+            <div class="input-container">
+              <label class="input-label">Bill Description / Services *</label>
+              <input type="text" id="billDescription" class="input-field" placeholder="e.g. Quick Oil Top-up & Wash" required>
+            </div>
+            <div class="input-container">
+              <label class="input-label">Total Paid Amount *</label>
+              <input type="number" step="0.01" min="0" id="billAmount" class="input-field" placeholder="0.00" required style="font-family: var(--font-mono); font-weight: 800;">
+            </div>
+          </div>
+
+          <div class="modal-foot" style="padding: 0; background: none; border: none; display: flex; justify-content: flex-end; gap: 8px;">
+            <button type="button" class="btn-neo btn-neo-secondary" onclick="closeModal('createBillModal')">Cancel</button>
+            <button type="submit" class="btn-neo btn-neo-primary" id="submitCreateBillBtn">Save Bill & Record Payment</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: UPLOAD CSV FILE FOR BULK TRANSACTIONS -->
+  <div id="uploadCsvModal" class="modal-overlay">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span style="font-size: 14px; font-weight: 700;">📄 Upload CSV File (Bulk Transactions / Bills)</span>
+        <button onclick="closeModal('uploadCsvModal')" style="border:none;background:none;color:var(--text-dim);cursor:pointer;font-size:18px;">&times;</button>
+      </div>
+      <div class="modal-content" style="padding: 18px;">
+        <div style="background: var(--bg-subtle); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 12px; margin-bottom: 14px; font-size: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <div>
+            <strong>Expected CSV Columns:</strong> <code>customer_name, phone, vehicle, description, amount, payment_method, invoice_number, booking_number</code>
+          </div>
+          <button type="button" class="btn-neo btn-neo-secondary btn-neo-sm" onclick="downloadSampleTxnCsv()">⬇ Sample CSV</button>
+        </div>
+
+        <div class="input-container" style="margin-bottom: 14px;">
+          <label class="input-label">Select CSV File *</label>
+          <input type="file" id="csvFileInput" accept=".csv,text/csv" class="input-field" onchange="handleCsvFilePreview(event)" style="padding-top: 7px;">
+        </div>
+
+        <div id="csvPreviewContainer" style="display: none; margin-bottom: 14px;">
+          <div style="font-size: 12px; font-weight: 700; margin-bottom: 6px;" id="csvPreviewSummary">0 rows ready to import</div>
+          <div style="max-height: 220px; overflow-y: auto; border: 1px solid var(--border-subtle); border-radius: 6px;">
+            <table class="neo-table" style="font-size: 11.5px;">
+              <thead>
+                <tr>
+                  <th>Customer</th>
+                  <th>Vehicle</th>
+                  <th>Description</th>
+                  <th>Method</th>
+                  <th>Amount</th>
+                </tr>
+              </thead>
+              <tbody id="csvPreviewBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="modal-foot" style="padding: 0; background: none; border: none; display: flex; justify-content: flex-end; gap: 8px;">
+          <button type="button" class="btn-neo btn-neo-secondary" onclick="closeModal('uploadCsvModal')">Cancel</button>
+          <button type="button" class="btn-neo btn-neo-primary" id="importCsvBtn" onclick="submitCsvImport()" disabled>Import Transactions</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: UPLOAD SINGLE BILL (PDF / IMAGE) -->
+  <div id="uploadSingleBillModal" class="modal-overlay">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span style="font-size: 14px; font-weight: 700;">📎 Upload Single Bill / Receipt</span>
+        <button onclick="closeModal('uploadSingleBillModal')" style="border:none;background:none;color:var(--text-dim);cursor:pointer;font-size:18px;">&times;</button>
+      </div>
+      <div class="modal-content" style="padding: 18px;">
+        <form id="uploadSingleBillForm" onsubmit="submitSingleBillUpload(event)">
+          <div class="grid-2col" style="margin-bottom: 12px;">
+            <div class="input-container">
+              <label class="input-label">Map to Existing Booking (Optional)</label>
+              <select id="singleBillBookingSelect" class="input-field" onchange="onSingleBillBookingSelected(this.value)">
+                <option value="">-- Standalone Bill Upload --</option>
+              </select>
+            </div>
+            <div class="input-container">
+              <label class="input-label">Bill / Invoice #</label>
+              <input type="text" id="singleBillInvoiceNum" class="input-field" placeholder="e.g. INV-2045">
+            </div>
+          </div>
+
+          <div class="grid-2col" style="margin-bottom: 12px;">
+            <div class="input-container">
+              <label class="input-label">Customer / Party Name *</label>
+              <input type="text" id="singleBillCustomer" class="input-field" placeholder="e.g. Rahul Sharma" required>
+            </div>
+            <div class="input-container">
+              <label class="input-label">Bill Amount *</label>
+              <input type="number" step="0.01" min="0" id="singleBillAmount" class="input-field" placeholder="0.00" required style="font-family: var(--font-mono); font-weight: 800;">
+            </div>
+          </div>
+
+          <div class="grid-2col" style="margin-bottom: 12px;">
+            <div class="input-container">
+              <label class="input-label">Payment Method *</label>
+              <select id="singleBillMethod" class="input-field" required>
+                <option value="Cash">Cash</option>
+                <option value="UPI">UPI</option>
+                <option value="Card">Card</option>
+                <option value="Bank Transfer">Bank Transfer</option>
+                <option value="Fleet">Fleet</option>
+              </select>
+            </div>
+            <div class="input-container">
+              <label class="input-label">Description / Notes</label>
+              <input type="text" id="singleBillDesc" class="input-field" placeholder="e.g. Scanned Garage Bill">
+            </div>
+          </div>
+
+          <div class="input-container" style="margin-bottom: 16px;">
+            <label class="input-label">Upload Bill File (Image / PDF) *</label>
+            <input type="file" id="singleBillFileInput" accept="image/*,.pdf" class="input-field" required style="padding-top: 7px;">
+          </div>
+
+          <div class="modal-foot" style="padding: 0; background: none; border: none; display: flex; justify-content: flex-end; gap: 8px;">
+            <button type="button" class="btn-neo btn-neo-secondary" onclick="closeModal('uploadSingleBillModal')">Cancel</button>
+            <button type="submit" class="btn-neo btn-neo-primary" id="submitSingleBillBtn">Upload & Save Bill</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: VIEW UPLOADED BILL ATTACHMENT -->
+  <div id="viewAttachmentModal" class="modal-overlay">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span style="font-size: 14px; font-weight: 700;" id="viewAttachmentTitle">📎 Bill Attachment</span>
+        <button onclick="closeModal('viewAttachmentModal')" style="border:none;background:none;color:var(--text-dim);cursor:pointer;font-size:18px;">&times;</button>
+      </div>
+      <div class="modal-content" style="padding: 18px; text-align: center;" id="viewAttachmentBody"></div>
     </div>
   </div>
 

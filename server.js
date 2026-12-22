@@ -17,7 +17,7 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '15mb' }));
 
 // Root path redirect/serve Login & Sign Up page first
 app.get('/', (req, res) => {
@@ -590,7 +590,7 @@ app.patch('/api/bookings/:id/status', async (req, res) => {
   try {
     const db = await getDB();
     const { id } = req.params;
-    const { status, notes, assigned_staff_id, total_amount, extra_items } = req.body;
+    const { status, notes, assigned_staff_id, total_amount, extra_items, payment_method, invoice_number } = req.body;
 
     let sql = "UPDATE bookings SET status = ?";
     const params = [status];
@@ -612,14 +612,54 @@ app.patch('/api/bookings/:id/status', async (req, res) => {
 
     execute(db, sql, params);
 
-    // Auto-decrement inventory stock if extra parts/spares were billed on Completion
-    if (status === 'Completed' && extra_items && Array.isArray(extra_items)) {
-      for (const item of extra_items) {
-        if (!item.name) continue;
-        const firstWord = item.name.trim().split(' ')[0];
-        const match = queryAll(db, "SELECT id, stock_qty FROM inventory WHERE LOWER(part_name) LIKE LOWER(?) LIMIT 1", [`%${firstWord}%`]);
-        if (match && match.length > 0) {
-          execute(db, "UPDATE inventory SET stock_qty = MAX(0, stock_qty - 1) WHERE id = ?", [match[0].id]);
+    // Auto-decrement inventory stock & record mapped transaction on Completion
+    if (status === 'Completed') {
+      if (extra_items && Array.isArray(extra_items)) {
+        for (const item of extra_items) {
+          if (!item.name) continue;
+          const firstWord = item.name.trim().split(' ')[0];
+          const match = queryAll(db, "SELECT id, stock_qty FROM inventory WHERE LOWER(part_name) LIKE LOWER(?) LIMIT 1", [`%${firstWord}%`]);
+          if (match && match.length > 0) {
+            execute(db, "UPDATE inventory SET stock_qty = MAX(0, stock_qty - 1) WHERE id = ?", [match[0].id]);
+          }
+        }
+      }
+
+      const booking = queryOne(db, "SELECT * FROM bookings WHERE id = ?", [id]);
+      if (booking) {
+        const existingTxn = queryOne(db, "SELECT id FROM transactions WHERE booking_id = ?", [id]);
+        const finalAmt = total_amount !== undefined ? parseFloat(total_amount) : (parseFloat(booking.total_amount) || 0);
+        const invNum = invoice_number || `INV-${(booking.booking_number || 'BK').replace('BK-', '')}`;
+        const payMethod = payment_method || 'Cash';
+        const itemsStr = extra_items ? JSON.stringify(extra_items) : (booking.extra_items || '[]');
+
+        if (!existingTxn) {
+          const txnNum = 'TXN-' + Math.floor(10000 + Math.random() * 90000);
+          execute(db, `
+            INSERT INTO transactions (
+              garage_id, txn_number, booking_id, booking_number, invoice_number,
+              customer_name, customer_phone, vehicle_info, description,
+              amount, payment_method, source_type, items_json, status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Booking Settlement', ?, 'Paid')
+          `, [
+            booking.garage_id || 1,
+            txnNum,
+            booking.id,
+            booking.booking_number || '',
+            invNum,
+            booking.customer_name || 'Customer',
+            booking.customer_phone || '',
+            `${booking.vehicle_name || 'Vehicle'} • ${booking.reg_number || ''}`,
+            booking.service_type || 'Workshop Service',
+            finalAmt,
+            payMethod,
+            itemsStr
+          ]);
+        } else {
+          execute(db, `
+            UPDATE transactions SET amount = ?, payment_method = ?, invoice_number = ?, items_json = ?, status = 'Paid'
+            WHERE id = ?
+          `, [finalAmt, payMethod, invNum, itemsStr, existingTxn.id]);
         }
       }
     }
@@ -792,6 +832,150 @@ app.get('/api/slots/availability', async (req, res) => {
     });
 
     res.json({ success: true, date, slots: availability });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ==========================================
+// 2.1 ALL TRANSACTIONS & MAPPED BILLS API
+// ==========================================
+app.get('/api/transactions', async (req, res) => {
+  try {
+    const db = await getDB();
+    const { garage_id, search, method, source } = req.query;
+    let sql = "SELECT * FROM transactions WHERE 1=1";
+    const params = [];
+
+    if (garage_id && garage_id !== 'all') {
+      sql += " AND garage_id = ?";
+      params.push(garage_id);
+    }
+    if (method && method !== 'All') {
+      sql += " AND payment_method = ?";
+      params.push(method);
+    }
+    if (source && source !== 'All') {
+      sql += " AND source_type = ?";
+      params.push(source);
+    }
+    if (search) {
+      sql += " AND (txn_number LIKE ? OR invoice_number LIKE ? OR booking_number LIKE ? OR customer_name LIKE ? OR description LIKE ?)";
+      const term = `%${search}%`;
+      params.push(term, term, term, term, term);
+    }
+
+    sql += " ORDER BY id DESC";
+    const rows = queryAll(db, sql, params);
+    res.json({ success: true, data: rows });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/transactions', async (req, res) => {
+  try {
+    const db = await getDB();
+    const {
+      garage_id,
+      booking_id,
+      booking_number,
+      invoice_number,
+      customer_name,
+      customer_phone,
+      vehicle_info,
+      description,
+      amount,
+      payment_method,
+      source_type,
+      attachment_name,
+      attachment_data,
+      items_json,
+      status
+    } = req.body;
+
+    if (!customer_name || amount === undefined) {
+      return res.status(400).json({ success: false, error: 'Customer name and amount are required' });
+    }
+
+    const txnNum = 'TXN-' + Math.floor(10000 + Math.random() * 90000);
+    const invNum = (invoice_number && invoice_number.trim()) ? invoice_number.trim() : ('BILL-' + Math.floor(1000 + Math.random() * 9000));
+
+    let mappedBookingNum = booking_number || '';
+    if (booking_id && !mappedBookingNum) {
+      const b = queryOne(db, "SELECT booking_number FROM bookings WHERE id = ?", [booking_id]);
+      if (b) mappedBookingNum = b.booking_number;
+    }
+
+    const id = execute(db, `
+      INSERT INTO transactions (
+        garage_id, txn_number, booking_id, booking_number, invoice_number,
+        customer_name, customer_phone, vehicle_info, description,
+        amount, payment_method, source_type, attachment_name, attachment_data, items_json, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `, [
+      garage_id || 1,
+      txnNum,
+      booking_id ? parseInt(booking_id) : null,
+      mappedBookingNum,
+      invNum,
+      customer_name.trim(),
+      customer_phone || '',
+      vehicle_info || '',
+      description || 'Direct Workshop Bill',
+      parseFloat(amount) || 0,
+      payment_method || 'Cash',
+      source_type || 'Direct Bill',
+      attachment_name || '',
+      attachment_data || '',
+      typeof items_json === 'string' ? items_json : JSON.stringify(items_json || []),
+      status || 'Paid'
+    ]);
+
+    res.json({ success: true, message: 'Bill & transaction recorded successfully', id, txn_number: txnNum, invoice_number: invNum });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/transactions/import-csv', async (req, res) => {
+  try {
+    const db = await getDB();
+    const { garage_id, rows } = req.body;
+    if (!rows || !Array.isArray(rows) || rows.length === 0) {
+      return res.status(400).json({ success: false, error: 'No CSV rows provided' });
+    }
+
+    let imported = 0;
+    for (const r of rows) {
+      const cust = (r.customer_name || r.customer || r.name || '').trim();
+      const amt = parseFloat(r.amount || r.total || 0);
+      if (!cust || isNaN(amt)) continue;
+
+      const txnNum = 'TXN-' + Math.floor(10000 + Math.random() * 90000);
+      const invNum = (r.invoice_number || r.bill_number || '').trim() || ('CSV-' + Math.floor(1000 + Math.random() * 9000));
+      execute(db, `
+        INSERT INTO transactions (
+          garage_id, txn_number, booking_number, invoice_number,
+          customer_name, customer_phone, vehicle_info, description,
+          amount, payment_method, source_type, status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CSV Import', 'Paid')
+      `, [
+        garage_id || 1,
+        txnNum,
+        (r.booking_number || '').trim(),
+        invNum,
+        cust,
+        (r.customer_phone || r.phone || '').trim(),
+        (r.vehicle_info || r.vehicle || '').trim(),
+        (r.description || r.service || 'CSV Imported Bill').trim(),
+        amt,
+        (r.payment_method || r.method || 'Cash').trim()
+      ]);
+      imported++;
+    }
+
+    res.json({ success: true, message: `${imported} transaction(s) imported from CSV`, imported });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

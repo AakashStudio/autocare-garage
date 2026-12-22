@@ -172,6 +172,58 @@ function upgradeSaaSSchema(db) {
     );
   `);
 
+  // 9. All Transactions & Mapped Bills Ledger
+  db.run(`
+    CREATE TABLE IF NOT EXISTS transactions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      garage_id INTEGER DEFAULT 1,
+      txn_number TEXT NOT NULL,
+      booking_id INTEGER,
+      booking_number TEXT,
+      invoice_number TEXT,
+      customer_name TEXT NOT NULL,
+      customer_phone TEXT,
+      vehicle_info TEXT,
+      description TEXT,
+      amount REAL NOT NULL DEFAULT 0,
+      payment_method TEXT DEFAULT 'Cash',
+      source_type TEXT DEFAULT 'Booking Settlement',
+      attachment_name TEXT,
+      attachment_data TEXT,
+      items_json TEXT DEFAULT '[]',
+      status TEXT DEFAULT 'Paid',
+      txn_date DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+
+  // Backfill any already-Completed bookings into transactions if table is empty
+  const txnCnt = queryOne(db, "SELECT COUNT(*) as cnt FROM transactions");
+  if (!txnCnt || txnCnt.cnt === 0) {
+    const completedBookings = queryAll(db, "SELECT * FROM bookings WHERE status = 'Completed'");
+    for (const b of completedBookings) {
+      const txnNum = 'TXN-' + (b.booking_number || ('BK-' + b.id)).replace('BK-', '') + '-' + b.id;
+      const invNum = 'INV-' + (b.booking_number || ('BK-' + b.id)).replace('BK-', '');
+      db.run(
+        `INSERT INTO transactions (garage_id, txn_number, booking_id, booking_number, invoice_number, customer_name, customer_phone, vehicle_info, description, amount, payment_method, source_type, items_json, status, txn_date)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Cash', 'Booking Settlement', ?, 'Paid', COALESCE(?, CURRENT_TIMESTAMP))`,
+        [
+          b.garage_id || 1,
+          txnNum,
+          b.id,
+          b.booking_number || '',
+          invNum,
+          b.customer_name || 'Customer',
+          b.customer_phone || '',
+          `${b.vehicle_name || 'Vehicle'} • ${b.reg_number || ''}`,
+          b.service_type || 'Workshop Service',
+          parseFloat(b.total_amount) || 0,
+          b.extra_items || '[]',
+          b.created_at
+        ]
+      );
+    }
+  }
+
   seedDefaultCategoriesForTenant(db, 1);
 }
 

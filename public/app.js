@@ -338,6 +338,7 @@ function refreshCurrentTab() {
   loadDashboardStats();
   if (currentTab === 'dashboard-view') loadDashboardData();
   if (currentTab === 'admin-bookings') loadBookings();
+  if (currentTab === 'admin-transactions') loadTransactions();
   if (currentTab === 'admin-ratecard') loadRateCard();
   if (currentTab === 'admin-inventory') loadInventory();
   if (currentTab === 'admin-expenses') loadExpenses();
@@ -1105,6 +1106,10 @@ async function confirmPaymentAndComplete() {
   submitBtn.disabled = true;
   submitBtn.innerHTML = `<span class="pulse-spinner"></span> Finalizing Settlement...`;
 
+  const bookingRefForInv = currentPaidBooking || allBookings.find(b => b.id == bookingId) || {};
+  const prefix = currentSettings.invoice_prefix || 'INV';
+  const invoiceNumber = `${prefix}-${(bookingRefForInv.booking_number || 'BK').replace('BK-', '')}-${Math.floor(100 + Math.random() * 900)}`;
+
   try {
     const res = await fetch(`${API_BASE}/bookings/${bookingId}/status`, {
       method: 'PATCH',
@@ -1113,7 +1118,9 @@ async function confirmPaymentAndComplete() {
         status: 'Completed',
         notes: notesAppend,
         total_amount: bill.grandTotal,
-        extra_items: currentExtraItems
+        extra_items: currentExtraItems,
+        payment_method: method,
+        invoice_number: invoiceNumber
       })
     });
     const result = await res.json();
@@ -1124,11 +1131,9 @@ async function confirmPaymentAndComplete() {
     if (result.success) {
       closeModal('paymentVerifyModal');
 
-      const booking = currentPaidBooking || allBookings.find(b => b.id == bookingId) || {};
+      const booking = bookingRefForInv;
       
       // Populate Celebratory Digital Tax Invoice Receipt
-      const prefix = currentSettings.invoice_prefix || 'INV';
-      const invoiceNumber = `${prefix}-${(booking.booking_number || 'BK').replace('BK-', '')}-${Math.floor(100 + Math.random() * 900)}`;
       
       if (document.getElementById('receiptGarageName')) document.getElementById('receiptGarageName').innerText = (currentSettings.garage_name || 'Apex Performance AutoCare').toUpperCase();
       if (document.getElementById('receiptTagline')) document.getElementById('receiptTagline').innerText = currentSettings.tagline || 'Premium Workshop Studio';
@@ -3314,4 +3319,341 @@ async function deleteCategoryItem(id, name) {
   } catch (err) {
     showAppToast('Failed to delete category', 'error');
   }
+}
+
+// ========================================================
+// ALL TRANSACTIONS & MAPPED BILLS MODULE
+// ========================================================
+let allTransactions = [];
+let parsedCsvRows = [];
+
+async function loadTransactions() {
+  const tbody = document.getElementById('transactionsTableBody');
+  if (!tbody) return;
+
+  const search = document.getElementById('txnSearchInput')?.value.trim() || '';
+  const method = document.getElementById('txnMethodFilter')?.value || 'All';
+  const source = document.getElementById('txnSourceFilter')?.value || 'All';
+
+  try {
+    const url = `${API_BASE}/transactions?garage_id=${getActiveGarageId()}&search=${encodeURIComponent(search)}&method=${encodeURIComponent(method)}&source=${encodeURIComponent(source)}`;
+    const res = await fetch(url);
+    const data = await res.json();
+    if (data.success) {
+      allTransactions = data.data || [];
+      renderTransactionsTable(allTransactions);
+      updateTransactionKPIs(allTransactions);
+    } else {
+      tbody.innerHTML = `<tr><td colspan="10" style="color:#f87171; text-align:center;">Failed to load transactions.</td></tr>`;
+    }
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="10" style="color:#f87171; text-align:center;">Server error loading transactions.</td></tr>`;
+  }
+}
+
+function updateTransactionKPIs(rows) {
+  const currSym = (currentSettings && currentSettings.currency_symbol) ? currentSettings.currency_symbol : '₹';
+  const totalCollected = rows.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0);
+  const bookingCount = rows.filter(r => r.booking_number || r.source_type === 'Booking Settlement').length;
+  const directCount = rows.filter(r => r.source_type !== 'Booking Settlement').length;
+
+  const elCol = document.getElementById('txnTotalCollected');
+  if (elCol) elCol.innerText = `${currSym}${totalCollected.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const elCnt = document.getElementById('txnTotalCount');
+  if (elCnt) elCnt.innerText = rows.length;
+  const elBk = document.getElementById('txnBookingCount');
+  if (elBk) elBk.innerText = bookingCount;
+  const elDir = document.getElementById('txnDirectCount');
+  if (elDir) elDir.innerText = directCount;
+}
+
+function renderTransactionsTable(rows) {
+  const tbody = document.getElementById('transactionsTableBody');
+  if (!tbody) return;
+  const currSym = (currentSettings && currentSettings.currency_symbol) ? currentSettings.currency_symbol : '₹';
+
+  if (!rows || rows.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; padding: 24px; color: var(--text-dim);">No transactions found. Settle a booking invoice or create/upload a bill above.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = rows.map(t => {
+    const dateStr = t.txn_date ? String(t.txn_date).split('T')[0] : 'Recent';
+    const bookingBadge = t.booking_number
+      ? `<span style="font-family:var(--font-mono); font-weight:700; color:var(--accent-cyan, #2DD4BF); cursor:pointer;" onclick="${t.booking_id ? `openBookingDetails(${t.booking_id})` : ''}">${escapeHtml(t.booking_number)}</span>`
+      : `<span style="color:var(--text-dim); font-size:11px;">Walk-in / Direct</span>`;
+
+    const attachBtn = t.attachment_data
+      ? `<button class="btn-neo btn-neo-secondary btn-neo-sm" onclick="viewTxnAttachment(${t.id})">👁️ View</button>`
+      : `<span style="color:var(--text-dim); font-size:11px;">—</span>`;
+
+    return `
+      <tr>
+        <td style="font-family:var(--font-mono); font-weight:700;">${escapeHtml(t.txn_number)}</td>
+        <td style="font-family:var(--font-mono); font-weight:700; color:#fbbf24;">${escapeHtml(t.invoice_number || '-')}</td>
+        <td>${bookingBadge}</td>
+        <td>
+          <div style="font-weight:700;">${escapeHtml(t.customer_name)}</div>
+          <div style="font-size:11px; color:var(--text-dim);">${escapeHtml(t.vehicle_info || t.customer_phone || '')}</div>
+        </td>
+        <td style="font-size:12px; max-width:220px;">${escapeHtml(t.description || '-')}</td>
+        <td><span class="pill pill-confirmed">${escapeHtml(t.payment_method || 'Cash')}</span></td>
+        <td><span class="pill pill-pending">${escapeHtml(t.source_type || 'Direct Bill')}</span></td>
+        <td style="font-family:var(--font-mono); font-weight:800; color:#34d399;">${currSym}${parseFloat(t.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+        <td style="font-size:11.5px; color:var(--text-dim);">${escapeHtml(dateStr)}</td>
+        <td>${attachBtn}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+async function populateTxnBookingSelect(selectId) {
+  const sel = document.getElementById(selectId);
+  if (!sel) return;
+  try {
+    const res = await fetch(`${API_BASE}/bookings?garage_id=${getActiveGarageId()}`);
+    const data = await res.json();
+    if (data.success) {
+      allBookings = data.data || [];
+    }
+  } catch (e) {}
+  sel.innerHTML = `<option value="">-- Standalone / Walk-in Bill --</option>` +
+    (allBookings || []).map(b => `<option value="${b.id}">${escapeHtml(b.booking_number)} — ${escapeHtml(b.customer_name)} (${escapeHtml(b.reg_number || '')})</option>`).join('');
+}
+
+async function openCreateBillModal() {
+  await populateTxnBookingSelect('billBookingSelect');
+  document.getElementById('createBillForm').reset();
+  document.getElementById('createBillModal').classList.add('open');
+}
+
+function onBillBookingSelected(bookingId) {
+  if (!bookingId) return;
+  const b = (allBookings || []).find(item => item.id == bookingId);
+  if (!b) return;
+  document.getElementById('billCustomerName').value = b.customer_name || '';
+  document.getElementById('billCustomerPhone').value = b.customer_phone || '';
+  document.getElementById('billVehicleInfo').value = `${b.vehicle_name || 'Vehicle'} • ${b.reg_number || ''}`;
+  document.getElementById('billDescription').value = b.service_type || 'Workshop Service';
+  document.getElementById('billAmount').value = parseFloat(b.total_amount) || '';
+}
+
+async function submitCreateBill(e) {
+  e.preventDefault();
+  const bookingId = document.getElementById('billBookingSelect').value;
+  const booking = bookingId ? (allBookings || []).find(b => b.id == bookingId) : null;
+
+  const payload = {
+    garage_id: getActiveGarageId(),
+    booking_id: bookingId ? parseInt(bookingId) : null,
+    booking_number: booking ? booking.booking_number : '',
+    invoice_number: document.getElementById('billInvoiceNum').value.trim(),
+    customer_name: document.getElementById('billCustomerName').value.trim(),
+    customer_phone: document.getElementById('billCustomerPhone').value.trim(),
+    vehicle_info: document.getElementById('billVehicleInfo').value.trim(),
+    payment_method: document.getElementById('billPaymentMethod').value,
+    description: document.getElementById('billDescription').value.trim(),
+    amount: parseFloat(document.getElementById('billAmount').value) || 0,
+    source_type: 'Direct Bill'
+  };
+
+  try {
+    const res = await fetch(`${API_BASE}/transactions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (data.success) {
+      closeModal('createBillModal');
+      await loadTransactions();
+      showAppToast(`✅ <strong>Bill Created!</strong> Invoice ${escapeHtml(data.invoice_number)} recorded in All Transactions.`);
+    } else {
+      showAppToast('⚠️ ' + (data.error || 'Failed to create bill'), 'error');
+    }
+  } catch (err) {
+    showAppToast('⚠️ Server error creating bill', 'error');
+  }
+}
+
+function openUploadCsvModal() {
+  parsedCsvRows = [];
+  const fileEl = document.getElementById('csvFileInput');
+  if (fileEl) fileEl.value = '';
+  const prev = document.getElementById('csvPreviewContainer');
+  if (prev) prev.style.display = 'none';
+  const btn = document.getElementById('importCsvBtn');
+  if (btn) btn.disabled = true;
+  document.getElementById('uploadCsvModal').classList.add('open');
+}
+
+function downloadSampleTxnCsv() {
+  const csv = [
+    'customer_name,phone,vehicle,description,amount,payment_method,invoice_number,booking_number',
+    'Rahul Verma,9876543210,Hyundai Creta DL01AB1234,Periodic Service & Oil,2450,UPI,INV-501,',
+    'Priya Singh,9811223344,Honda City MH02CD5678,Brake Pad Replacement,1800,Card,INV-502,BK-3144'
+  ].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'transactions_template.csv';
+  a.click();
+}
+
+function handleCsvFilePreview(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const text = e.target.result || '';
+    const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    if (lines.length < 2) {
+      showAppToast('⚠️ CSV file must include a header row and at least one data row.', 'error');
+      return;
+    }
+    const headers = lines[0].split(',').map(h => h.trim().toLowerCase().replace(/^"|"$/g, ''));
+    parsedCsvRows = [];
+    for (let i = 1; i < lines.length; i++) {
+      const cols = lines[i].split(',').map(c => c.trim().replace(/^"|"$/g, ''));
+      const obj = {};
+      headers.forEach((h, idx) => { obj[h] = cols[idx] || ''; });
+      if (obj.customer_name || obj.customer || obj.name) {
+        parsedCsvRows.push(obj);
+      }
+    }
+
+    const body = document.getElementById('csvPreviewBody');
+    const summary = document.getElementById('csvPreviewSummary');
+    const container = document.getElementById('csvPreviewContainer');
+    const btn = document.getElementById('importCsvBtn');
+
+    if (parsedCsvRows.length === 0) {
+      showAppToast('⚠️ No valid rows found in CSV.', 'error');
+      return;
+    }
+
+    if (summary) summary.innerText = `${parsedCsvRows.length} row(s) ready to import`;
+    if (body) {
+      body.innerHTML = parsedCsvRows.slice(0, 50).map(r => `
+        <tr>
+          <td>${escapeHtml(r.customer_name || r.customer || r.name || '')}</td>
+          <td>${escapeHtml(r.vehicle_info || r.vehicle || '-')}</td>
+          <td>${escapeHtml(r.description || r.service || '-')}</td>
+          <td>${escapeHtml(r.payment_method || r.method || 'Cash')}</td>
+          <td style="font-family:var(--font-mono); font-weight:700;">${escapeHtml(r.amount || r.total || '0')}</td>
+        </tr>
+      `).join('');
+    }
+    if (container) container.style.display = 'block';
+    if (btn) btn.disabled = false;
+  };
+  reader.readAsText(file);
+}
+
+async function submitCsvImport() {
+  if (!parsedCsvRows || parsedCsvRows.length === 0) return;
+  const btn = document.getElementById('importCsvBtn');
+  btn.disabled = true;
+  btn.innerText = 'Importing...';
+
+  try {
+    const res = await fetch(`${API_BASE}/transactions/import-csv`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ garage_id: getActiveGarageId(), rows: parsedCsvRows })
+    });
+    const data = await res.json();
+    btn.disabled = false;
+    btn.innerText = 'Import Transactions';
+
+    if (data.success) {
+      closeModal('uploadCsvModal');
+      await loadTransactions();
+      showAppToast(`✅ <strong>CSV Imported!</strong> ${data.imported} transaction(s) added to ledger.`);
+    } else {
+      showAppToast('⚠️ ' + (data.error || 'CSV import failed'), 'error');
+    }
+  } catch (err) {
+    btn.disabled = false;
+    btn.innerText = 'Import Transactions';
+    showAppToast('⚠️ Server error importing CSV', 'error');
+  }
+}
+
+async function openUploadSingleBillModal() {
+  await populateTxnBookingSelect('singleBillBookingSelect');
+  document.getElementById('uploadSingleBillForm').reset();
+  document.getElementById('uploadSingleBillModal').classList.add('open');
+}
+
+function onSingleBillBookingSelected(bookingId) {
+  if (!bookingId) return;
+  const b = (allBookings || []).find(item => item.id == bookingId);
+  if (!b) return;
+  document.getElementById('singleBillCustomer').value = b.customer_name || '';
+  document.getElementById('singleBillAmount').value = parseFloat(b.total_amount) || '';
+  document.getElementById('singleBillDesc').value = b.service_type || 'Workshop Bill';
+}
+
+function submitSingleBillUpload(e) {
+  e.preventDefault();
+  const fileEl = document.getElementById('singleBillFileInput');
+  const file = fileEl && fileEl.files && fileEl.files[0];
+  if (!file) {
+    showAppToast('⚠️ Please choose a bill image or PDF file.', 'error');
+    return;
+  }
+
+  const bookingId = document.getElementById('singleBillBookingSelect').value;
+  const booking = bookingId ? (allBookings || []).find(b => b.id == bookingId) : null;
+
+  const reader = new FileReader();
+  reader.onload = async function(ev) {
+    const payload = {
+      garage_id: getActiveGarageId(),
+      booking_id: bookingId ? parseInt(bookingId) : null,
+      booking_number: booking ? booking.booking_number : '',
+      invoice_number: document.getElementById('singleBillInvoiceNum').value.trim(),
+      customer_name: document.getElementById('singleBillCustomer').value.trim(),
+      amount: parseFloat(document.getElementById('singleBillAmount').value) || 0,
+      payment_method: document.getElementById('singleBillMethod').value,
+      description: document.getElementById('singleBillDesc').value.trim() || 'Uploaded Single Bill',
+      source_type: 'Uploaded Bill',
+      attachment_name: file.name,
+      attachment_data: ev.target.result
+    };
+
+    try {
+      const res = await fetch(`${API_BASE}/transactions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.success) {
+        closeModal('uploadSingleBillModal');
+        await loadTransactions();
+        showAppToast(`✅ <strong>Single Bill Uploaded!</strong> Saved as ${escapeHtml(data.invoice_number)}.`);
+      } else {
+        showAppToast('⚠️ ' + (data.error || 'Upload failed'), 'error');
+      }
+    } catch (err) {
+      showAppToast('⚠️ Server error uploading bill', 'error');
+    }
+  };
+  reader.readAsDataURL(file);
+}
+
+function viewTxnAttachment(txnId) {
+  const txn = (allTransactions || []).find(t => t.id == txnId);
+  if (!txn || !txn.attachment_data) return;
+
+  document.getElementById('viewAttachmentTitle').innerText = `📎 ${txn.invoice_number || txn.txn_number} — ${txn.attachment_name || 'Bill File'}`;
+  const body = document.getElementById('viewAttachmentBody');
+  if (txn.attachment_data.startsWith('data:application/pdf')) {
+    body.innerHTML = `<iframe src="${txn.attachment_data}" style="width:100%; height:70vh; border:none; border-radius:6px;"></iframe>`;
+  } else {
+    body.innerHTML = `<img src="${txn.attachment_data}" alt="Uploaded Bill" style="max-width:100%; max-height:70vh; border-radius:6px; border:1px solid var(--border-subtle);">`;
+  }
+  document.getElementById('viewAttachmentModal').classList.add('open');
 }
