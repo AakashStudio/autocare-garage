@@ -1048,6 +1048,7 @@ textarea.input-field {
 
 .stat-box.blue::before { background: var(--primary); }
 .stat-box.green::before { background: var(--success); }
+.stat-box.gold::before,
 .stat-box.amber::before { background: var(--warning); }
 .stat-box.red::before { background: var(--danger); }
 
@@ -2042,18 +2043,11 @@ button svg {
   stroke: var(--text-main);
 }
 
-/* Harmonize Stat Boxes under 60-30-10 (No loud rainbow borders) */
+/* Stat Boxes: Clean neutral card with left-side color accent only (no top border) */
 .stat-box {
   background: var(--bg-card) !important;
   border: 1px solid var(--border-subtle) !important;
   box-shadow: var(--shadow-luxe) !important;
-}
-
-.stat-box.blue,
-.stat-box.gold,
-.stat-box.green,
-.stat-box.red {
-  border-top: 2px solid var(--primary) !important;
 }
 
 [data-theme="light"] .neo-nav {
